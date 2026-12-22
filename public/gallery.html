@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tamilchrist fonts</title>
+<style>body{font:16px sans-serif;max-width:640px;margin:auto;padding:12px}input{width:100%;font-size:18px;padding:8px;box-sizing:border-box}article{border:1px solid #ccc;border-radius:12px;padding:12px;margin:12px 0}p{font-size:32px;margin:8px 0;overflow-wrap:anywhere}button,a{margin-right:10px}</style>
+<a href="./">← Draw your font</a>
+<h2>tamilchrist fonts</h2>
+<input id="text" value="கர்த்தர் என் மேய்ப்பராயிருக்கிறார்">
+<div id="list">Loading…</div>
+<script>
+const key = location.hash === '#admin' ? prompt('Admin key') : '';
+const headers = key ? { 'x-admin-key': key } : {};
+const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+async function load() {
+  const res = await fetch('/api/fonts', { headers });
+  if (!res.ok) return list.textContent = 'Could not load fonts.';
+  const fonts = await res.json();
+  list.textContent = fonts.length ? '' : 'No fonts yet.';
+  for (const f of fonts) {
+    const card = el('article', ''), sample = el('p', text.value), url = `/api/fonts?id=${f.id}`;
+    card.append(el('b', f.name + (key ? (f.ok ? ' ✓' : ' (waiting)') + ` reports: ${f.reports}` : '')), sample);
+    fetch(url, { headers }).then(r => r.arrayBuffer()).then(b => new FontFace('f' + f.id, b).load()).then(face => { document.fonts.add(face); sample.style.fontFamily = `"f${f.id}"`; });
+    const link = el('a', 'Download'); link.href = url; card.append(link);
+    const button = (label, action) => { const b = el('button', label); b.onclick = async () => { await fetch(`${url}&action=${action}`, { method: 'POST', headers }); action === 'report' ? b.textContent = 'Reported' : load(); }; card.append(b); };
+    if (key) { button('Approve', 'approve'); button('Delete', 'delete'); } else button('Report', 'report');
+    list.append(card);
+  }
+}
+text.oninput = () => document.querySelectorAll('p').forEach(p => p.textContent = text.value);
+load();
+</script>

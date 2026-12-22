@@ -1,0 +1,2409 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tamil Unicode Font Studio</title>
+
+  <!-- Social Link Preview (Facebook / WhatsApp) & Mobile Browser Theme -->
+  <meta name="description" content="Draw your own Tamil letters by hand, preview real words live, and download an installable Unicode .OTF font directly in your browser." />
+  <meta name="theme-color" content="#1664B0" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Tamil Unicode Font Studio" />
+  <meta property="og:description" content="Hand-draw Tamil letters, preview words live, and export your own Unicode .OTF font right from your phone or computer." />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- opentype.js for real Unicode TrueType (.ttf) compilation -->
+  <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
+
+  <!-- Google Fonts: Inter & Noto Sans Tamil -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans Tamil', 'sans-serif'],
+            tamil: ['Noto Sans Tamil', 'sans-serif'],
+          },
+          colors: {
+            aegean: {
+              DEFAULT: '#1664B0',
+              dark: '#104D8A',
+              light: '#E6F0FA',
+            },
+            linen: {
+              DEFAULT: '#EFE8DE',
+              soft: '#F6F1EA',
+              paper: '#FBF8F3',
+              border: '#D8CEC0',
+              muted: '#6E655A',
+            },
+            scarlet: {
+              DEFAULT: '#D21624',
+              dark: '#AC111D',
+              light: '#FCE8EA',
+            },
+            ink: {
+              DEFAULT: '#182B40',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Warm linen custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #EFE8DE;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #C9BCAE;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #A99B8C;
+    }
+
+    /* Custom Aegean range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #D8CEC0;
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 9999px;
+      background: #1664B0;
+      cursor: pointer;
+      border: 2px solid #FBF8F3;
+      box-shadow: 0 1px 4px rgba(24, 43, 64, 0.25);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Prevent browser pan/zoom/selection while drawing */
+    #drawCanvas {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      cursor: crosshair;
+      display: block;
+    }
+
+    /* Overlays inside canvas wrapper never intercept strokes */
+    .canvas-overlay-nonblocking {
+      pointer-events: none !important;
+    }
+
+    /* Live compiled custom Unicode font class */
+    .live-custom-font {
+      font-family: 'LiveCustomTamilFont', 'Noto Sans Tamil', sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-linen text-ink font-sans antialiased selection:bg-aegean/20 selection:text-aegean lg:h-screen lg:overflow-hidden flex flex-col overflow-x-hidden">
+
+  <!-- ==================== TOP HEADER BAR (AEGEAN SKY) ==================== -->
+  <header class="shrink-0 bg-aegean text-white shadow-md px-3 sm:px-4 py-2 flex items-center justify-between gap-2 z-30">
+    <!-- Left: Brand, Mobile Letters Toggle, & Editable Font Name -->
+    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+      <button id="btnToggleSidebar" type="button" aria-label="Show character palette" class="lg:hidden px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-1 transition shrink-0">
+        <span class="font-tamil text-sm leading-none">அ</span>
+        <span class="hidden sm:inline">Letters</span>
+      </button>
+
+      <div class="hidden lg:flex w-8 h-8 rounded-xl bg-linen-paper text-aegean items-center justify-center shadow font-tamil font-bold text-base shrink-0">
+        த
+      </div>
+
+      <h1 class="hidden sm:block text-sm font-bold tracking-tight text-white whitespace-nowrap">
+        Tamil Font Studio
+      </h1>
+
+      <div class="flex items-center gap-1.5 bg-white/15 border border-white/20 rounded-xl px-2 py-1 min-w-0">
+        <span class="hidden md:inline text-[10px] uppercase tracking-wider text-white/80 font-semibold">Font</span>
+        <input
+          id="fontFamilyInput"
+          type="text"
+          value="MyTamilFont"
+          aria-label="Font Family Name"
+          class="bg-transparent text-xs font-semibold text-white placeholder-white/60 w-24 sm:w-32 focus:outline-none truncate"
+        />
+      </div>
+    </div>
+
+    <!-- Right: Drawn Progress & Download .OTF (Scarlet Bikini) -->
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="hidden md:flex items-center gap-2 bg-white/15 border border-white/20 rounded-xl px-2.5 py-1">
+        <span class="text-[11px] font-medium text-white/95">
+          <strong id="completionCount" class="font-bold">0</strong>/<span id="totalGlyphCount">63</span>
+        </span>
+        <div class="w-16 h-1.5 bg-white/25 rounded-full overflow-hidden">
+          <div id="completionBar" class="h-full bg-linen-paper transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <button id="btnDownloadTTF" type="button" class="px-3 py-1.5 rounded-xl bg-scarlet hover:bg-scarlet-dark active:scale-95 text-white text-xs font-bold shadow-md shadow-black/15 transition flex items-center gap-1.5 whitespace-nowrap">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
+        <span class="hidden sm:inline">Download .OTF</span>
+        <span class="sm:hidden">.OTF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <main class="flex-1 flex relative min-h-0 lg:overflow-hidden">
+
+    <!-- Mobile Backdrop for Character Palette Drawer -->
+    <div id="sidebarBackdrop" class="hidden fixed inset-0 bg-ink/40 backdrop-blur-[1px] z-30 lg:hidden"></div>
+
+    <!-- ==================== LEFT SIDEBAR: TAMIL CHARACTER PALETTE ==================== -->
+    <aside id="glyphSidebar" class="fixed lg:static inset-y-0 left-0 z-40 lg:z-auto w-72 lg:w-64 xl:w-72 shrink-0 bg-linen-soft border-r border-linen-border flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 shadow-2xl lg:shadow-none lg:h-full">
+      <!-- Mobile Drawer Close Bar -->
+      <div class="flex lg:hidden items-center justify-between px-3 py-2.5 border-b border-linen-border bg-aegean text-white">
+        <span class="text-xs font-bold tracking-wide uppercase">Tamil Letters</span>
+        <button id="btnCloseSidebar" type="button" aria-label="Close character palette" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm font-bold transition">✕</button>
+      </div>
+
+      <!-- Category Tabs -->
+      <div class="p-2.5 border-b border-linen-border">
+        <div id="categoryTabs" class="flex flex-wrap gap-1"></div>
+      </div>
+
+      <!-- Scrollable Character Grid -->
+      <div id="charGridScrollContainer" class="relative p-2.5 overflow-y-auto flex-1">
+        <div class="flex items-center justify-between mb-2">
+          <h2 id="activeCategoryTitle" class="text-[11px] font-bold text-scarlet uppercase tracking-wider">உயிர் (Vowels)</h2>
+          <span id="categoryProgress" class="text-[11px] font-mono text-linen-muted">0 / 13</span>
+        </div>
+        <div id="charGrid" class="grid grid-cols-4 lg:grid-cols-3 gap-1.5"></div>
+      </div>
+
+      <!-- Sidebar Prev / Next Footer -->
+      <div class="shrink-0 p-2.5 border-t border-linen-border bg-linen flex items-center gap-2">
+        <button id="btnPrevGlyph" type="button" class="flex-1 py-2 px-2.5 rounded-xl bg-linen-paper hover:bg-white text-ink text-xs font-semibold border border-linen-border transition flex items-center justify-center gap-1">
+          <svg class="w-3.5 h-3.5 text-aegean" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          Prev
+        </button>
+        <button id="btnNextGlyph" type="button" class="flex-1 py-2 px-2.5 rounded-xl bg-linen-paper hover:bg-white text-ink text-xs font-semibold border border-linen-border transition flex items-center justify-center gap-1">
+          Next
+          <svg class="w-3.5 h-3.5 text-aegean" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ==================== RIGHT MAIN STUDIO (WORD PREVIEW + CANVAS) ==================== -->
+    <section class="flex-1 flex flex-col min-w-0 min-h-0 lg:h-full lg:overflow-hidden bg-linen">
+
+      <!-- ==================== 1. CLEAN TOP LIVE WORD PREVIEW DOCK ==================== -->
+      <div class="shrink-0 bg-linen-soft border-b border-linen-border px-3 sm:px-4 py-2 flex flex-col gap-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-scarlet shrink-0">
+              <span class="w-2 h-2 rounded-full bg-scarlet animate-pulse"></span>
+              Live Preview
+            </span>
+            <input
+              id="wordPreviewInput"
+              type="text"
+              value="அம்மா"
+              spellcheck="false"
+              aria-label="Preview Tamil Word"
+              placeholder="Type Tamil word..."
+              class="w-36 sm:w-52 px-2.5 py-1 rounded-lg bg-linen-paper border border-linen-border text-xs font-tamil font-medium text-ink focus:outline-none focus:border-aegean focus:ring-2 focus:ring-aegean/15"
+            />
+          </div>
+          <span class="hidden sm:inline text-[11px] font-medium text-linen-muted">
+            Active letter shaded <span class="text-aegean font-semibold">blue</span>
+          </span>
+        </div>
+
+        <!-- Crisp Cream Paper Word Inspection Canvas -->
+        <div id="wordPreviewWrap" class="relative w-full h-[76px] sm:h-[88px] rounded-xl bg-linen-paper border border-linen-border shadow-inner overflow-hidden">
+          <canvas id="wordPreviewCanvas" class="w-full h-full block"></canvas>
+        </div>
+      </div>
+
+      <!-- ==================== 2. MINIMAL ESSENTIAL TOOLBAR ==================== -->
+      <div class="shrink-0 px-3 sm:px-4 py-2 bg-linen border-b border-linen-border flex items-center justify-between gap-2 flex-wrap">
+        <!-- Active Letter + Brush Size -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <div class="flex items-center gap-1.5 pr-2 border-r border-linen-border">
+            <div id="currentGlyphBadge" class="min-w-[30px] h-7 px-1.5 rounded-lg bg-aegean text-white flex items-center justify-center font-tamil text-base font-bold shadow-sm whitespace-nowrap">
+              அ
+            </div>
+            <span id="currentGlyphUnicode" class="hidden sm:inline text-[11px] font-mono text-linen-muted">U+0B85</span>
+          </div>
+
+          <!-- Brush Size Stepper with Live Nib Dot -->
+          <div class="flex items-center gap-1.5 bg-linen-paper border border-linen-border rounded-xl px-2 py-1 shadow-sm">
+            <span class="w-4 h-4 flex items-center justify-center shrink-0" title="Nib preview">
+              <span id="nibPreviewDot" class="rounded-full bg-ink block transition-all duration-100" style="width: 9px; height: 9px;"></span>
+            </span>
+            <button id="btnSizeDec" type="button" aria-label="Decrease brush size" class="w-6 h-6 rounded-lg bg-linen hover:bg-linen-border/60 text-ink font-bold flex items-center justify-center transition">−</button>
+            <input id="strokeWidth" type="range" min="6" max="65" value="32" aria-label="Brush size" class="w-16 sm:w-24" />
+            <button id="btnSizeInc" type="button" aria-label="Increase brush size" class="w-6 h-6 rounded-lg bg-linen hover:bg-linen-border/60 text-ink font-bold flex items-center justify-center transition">+</button>
+            <span id="strokeWidthVal" class="font-mono text-[11px] font-semibold text-aegean w-5 text-right">32</span>
+          </div>
+        </div>
+
+        <!-- Undo, Clear, and single Options button (all extra options hidden here) -->
+        <div class="flex items-center gap-1.5">
+          <button id="btnUndo" type="button" title="Undo (Ctrl+Z)" class="px-2.5 py-1.5 rounded-xl bg-linen-paper hover:bg-white text-ink border border-linen-border text-xs font-semibold transition flex items-center gap-1 shadow-sm">
+            <svg class="w-3.5 h-3.5 text-aegean" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+            <span class="hidden sm:inline">Undo</span>
+          </button>
+
+          <button id="btnClearGlyph" type="button" title="Clear Current Letter" class="px-2.5 py-1.5 rounded-xl bg-scarlet-light hover:bg-scarlet/20 text-scarlet border border-scarlet/25 text-xs font-semibold transition shadow-sm">
+            Clear
+          </button>
+
+          <button id="btnOpenOptions" type="button" title="More tools, word presets, spacing, size check & project files" class="px-3 py-1.5 rounded-xl bg-aegean hover:bg-aegean-dark text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+            <span>Options</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ==================== 3. CENTER DRAWING CANVAS + FLANKING PREV/NEXT ==================== -->
+      <div class="flex-1 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 p-3 sm:p-4 min-h-0 overflow-y-auto lg:overflow-hidden">
+
+        <!-- Left Tactile Previous Button (Tablet / Desktop) -->
+        <button id="canvasBtnPrev" type="button" title="Previous Letter ([ or Alt+Left)" class="hidden sm:flex flex-col items-center justify-center gap-1 w-20 lg:w-24 py-6 px-2 rounded-2xl bg-linen-paper hover:bg-white active:scale-95 border border-linen-border hover:border-aegean text-ink shadow-md transition shrink-0 group">
+          <span class="text-[10px] uppercase tracking-wider text-linen-muted group-hover:text-aegean font-bold flex items-center gap-0.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            Prev
+          </span>
+          <span id="canvasPrevChar" class="font-tamil text-2xl lg:text-3xl font-semibold text-ink group-hover:text-aegean leading-tight">␠</span>
+        </button>
+
+        <!-- Drawing Pad Card -->
+        <div class="relative w-full max-w-[520px] h-[min(calc(100vw-24px),440px)] sm:h-full sm:max-h-[520px] rounded-2xl overflow-hidden shadow-xl border-2 border-linen-border bg-linen-paper flex flex-col">
+          <!-- Slim Top Advance-Width Ruler -->
+          <div id="topRulerStrip" class="relative h-7 shrink-0 bg-linen-soft border-b border-linen-border select-none flex items-center px-2.5">
+            <span class="text-[9px] font-bold text-linen-muted uppercase tracking-wider pointer-events-none">Width</span>
+            <button
+              id="advDragHandle"
+              type="button"
+              title="Drag horizontally to adjust letter spacing width"
+              class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-md bg-scarlet hover:bg-scarlet-dark text-white text-[10px] font-mono font-bold cursor-ew-resize shadow transition"
+              style="left: 65%;"
+            >680</button>
+          </div>
+
+          <!-- Unobstructed HiDPI Drawing Canvas -->
+          <div id="drawCanvasContainer" class="relative flex-1 min-h-[240px] w-full overflow-hidden">
+            <canvas id="drawCanvas" class="w-full h-full"></canvas>
+
+            <!-- Floating Non-Blocking Glyph Progress Badge -->
+            <div
+              id="canvasProgressBadge"
+              class="canvas-overlay-nonblocking absolute top-2 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-linen/90 backdrop-blur border border-linen-border text-[11px] flex items-center gap-1.5 shadow-sm whitespace-nowrap"
+            >
+              <span class="font-tamil text-aegean font-bold text-sm">அ</span>
+              <span class="font-mono text-linen-muted">(1 / 64)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Tactile Next Button (Tablet / Desktop) -->
+        <button id="canvasBtnNext" type="button" title="Next Letter (] or Alt+Right)" class="hidden sm:flex flex-col items-center justify-center gap-1 w-20 lg:w-24 py-6 px-2 rounded-2xl bg-linen-paper hover:bg-white active:scale-95 border border-linen-border hover:border-aegean text-ink shadow-md transition shrink-0 group">
+          <span class="text-[10px] uppercase tracking-wider text-linen-muted group-hover:text-aegean font-bold flex items-center gap-0.5">
+            Next
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </span>
+          <span id="canvasNextChar" class="font-tamil text-2xl lg:text-3xl font-semibold text-ink group-hover:text-aegean leading-tight">ஆ</span>
+        </button>
+
+        <!-- Mobile Previous / Next Bar (Strictly below canvas) -->
+        <div class="flex sm:hidden w-full max-w-[520px] items-center gap-2.5 shrink-0">
+          <button id="mobileBtnPrev" type="button" class="flex-1 py-2.5 px-3 rounded-xl bg-linen-paper hover:bg-white active:scale-95 border border-linen-border text-ink text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition">
+            <svg class="w-4 h-4 text-aegean" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            <span>Prev</span>
+            <span id="mobilePrevChar" class="font-tamil text-base text-aegean">␠</span>
+          </button>
+          <button id="mobileBtnNext" type="button" class="flex-1 py-2.5 px-3 rounded-xl bg-linen-paper hover:bg-white active:scale-95 border border-linen-border text-ink text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition">
+            <span id="mobileNextChar" class="font-tamil text-base text-aegean">ஆ</span>
+            <span>Next</span>
+            <svg class="w-4 h-4 text-aegean" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== INITIATIVE ATTRIBUTION FOOTER ==================== -->
+  <div style="padding:12px;text-align:center;font:600 14px sans-serif">
+<button id="shareFont" style="background:#d21624;color:#fff;padding:12px 20px;border-radius:12px">Share my font</button>
+<a href="gallery.html" style="margin-left:14px;color:#1664b0">See everyone's fonts</a></div>
+<script>
+if (/FBAN|FBAV|Instagram/.test(navigator.userAgent)) document.body.insertAdjacentHTML('afterbegin', '<div style="background:#ffe08a;color:#000;padding:10px;font:600 14px sans-serif">Facebook-க்குள் சேமிக்க முடியாமல் போகலாம். ⋮ அழுத்தி Chrome-ல் திறக்கவும் (Open in Chrome).</div>');
+</script>
+<footer class="shrink-0 bg-linen-soft border-t border-linen-border px-3 py-1 flex items-center justify-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] text-linen-muted z-20">
+    <span>Initiative by</span>
+    <a href="https://www.facebook.com/psalm68eleven" target="_blank" rel="noopener noreferrer" class="px-1 py-0.5 rounded font-semibold text-aegean hover:underline focus:outline-none focus:ring-2 focus:ring-aegean/30">fb/psalm68eleven</a>
+    <span aria-hidden="true" class="text-linen-border font-bold">•</span>
+    <a href="https://www.instagram.com/meet.pu" target="_blank" rel="noopener noreferrer" class="px-1 py-0.5 rounded font-semibold text-scarlet hover:underline focus:outline-none focus:ring-2 focus:ring-scarlet/30">Insta/meet.pu</a>
+  </footer>
+
+  <!-- ==================== SINGLE SLIDE-OVER OPTIONS DRAWER (CLOSED BY DEFAULT) ==================== -->
+  <div id="optionsBackdrop" class="hidden fixed inset-0 bg-ink/40 backdrop-blur-[1px] z-40"></div>
+  <aside id="optionsDrawer" aria-label="Studio Options" class="fixed inset-y-0 right-0 z-50 w-[min(92vw,340px)] bg-linen-paper border-l border-linen-border shadow-2xl flex flex-col transform translate-x-full transition-transform duration-200">
+    <!-- Drawer Header -->
+    <div class="shrink-0 bg-aegean text-white px-4 py-3 flex items-center justify-between">
+      <h2 class="text-sm font-bold tracking-wide">Studio Options</h2>
+      <button id="btnCloseOptions" type="button" aria-label="Close Options" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm font-bold transition">✕</button>
+    </div>
+
+    <!-- Drawer Scrollable Controls -->
+    <div class="flex-1 overflow-y-auto p-4 space-y-5 text-xs">
+
+      <!-- 1. Drawing Tool & Nib -->
+      <section class="space-y-2.5">
+        <h3 class="text-[11px] font-bold uppercase tracking-wider text-scarlet">Pen &amp; Eraser</h3>
+        <div class="flex items-center justify-between">
+          <span class="text-linen-muted font-medium">Tool</span>
+          <div class="flex bg-linen p-0.5 rounded-xl border border-linen-border">
+            <button id="toolDraw" type="button" class="px-3 py-1 rounded-lg font-semibold transition bg-aegean text-white">Draw</button>
+            <button id="toolErase" type="button" class="px-3 py-1 rounded-lg font-semibold transition text-linen-muted hover:text-ink">Eraser</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-linen-muted font-medium">Nib Style</span>
+          <div class="flex bg-linen p-0.5 rounded-xl border border-linen-border">
+            <button id="nibRound" type="button" class="px-3 py-1 rounded-lg font-semibold transition bg-aegean text-white">Round</button>
+            <button id="nibCalligraphy" type="button" class="px-3 py-1 rounded-lg font-semibold transition text-linen-muted hover:text-ink">Calligraphy</button>
+          </div>
+        </div>
+        <div id="nibAngleGroup" class="hidden items-center justify-between gap-2">
+          <label for="nibAngle" class="text-linen-muted font-medium">Nib Angle</label>
+          <div class="flex items-center gap-2">
+            <input id="nibAngle" type="range" min="0" max="180" value="35" class="w-28" />
+            <span id="nibAngleVal" class="font-mono font-semibold text-aegean w-8 text-right">35°</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Ghost Reference Guide -->
+      <section class="space-y-2.5 pt-4 border-t border-linen-border">
+        <div class="flex items-center justify-between">
+          <h3 class="text-[11px] font-bold uppercase tracking-wider text-scarlet">Ghost Guide</h3>
+          <label class="flex items-center gap-1.5 cursor-pointer select-none font-medium text-ink">
+            <input id="ghostToggle" type="checkbox" checked class="rounded border-linen-border text-aegean focus:ring-aegean" />
+            <span>Show</span>
+          </label>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <label for="ghostScale" class="text-linen-muted font-medium">Ghost Size</label>
+          <div class="flex items-center gap-2">
+            <input id="ghostScale" type="range" min="40" max="125" step="5" value="100" class="w-28" />
+            <span id="ghostScaleVal" class="font-mono font-semibold text-aegean w-9 text-right">100%</span>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <label for="ghostOpacity" class="text-linen-muted font-medium">Ghost Opacity</label>
+          <input id="ghostOpacity" type="range" min="5" max="50" value="20" class="w-36" />
+        </div>
+      </section>
+
+      <!-- 3. Resize, Nudge & View Zoom -->
+      <section class="space-y-2.5 pt-4 border-t border-linen-border">
+        <h3 class="text-[11px] font-bold uppercase tracking-wider text-scarlet">Resize, Move &amp; Zoom</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnScaleDown" type="button" class="py-1.5 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-semibold text-ink transition">− Smaller</button>
+          <button id="btnScaleUp" type="button" class="py-1.5 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-semibold text-ink transition">+ Larger</button>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button id="btnNudgeLeft" type="button" title="Move left" class="py-1.5 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-bold text-ink transition">←</button>
+          <button id="btnNudgeUp" type="button" title="Move up" class="py-1.5 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-bold text-ink transition">↑</button>
+          <button id="btnNudgeDown" type="button" title="Move down" class="py-1.5 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-bold text-ink transition">↓</button>
+          <button id="btnNudgeRight" type="button" title="Move right" class="py-1.5 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-bold text-ink transition">→</button>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-linen-muted font-medium">Canvas Zoom</span>
+          <div class="flex items-center gap-1">
+            <button id="btnZoomOut" type="button" class="w-7 h-7 rounded-lg bg-linen hover:bg-linen-border/60 border border-linen-border font-bold text-ink transition">−</button>
+            <button id="btnZoomFit" type="button" class="px-2.5 h-7 rounded-lg bg-aegean-light border border-aegean/30 text-aegean font-mono text-[11px] font-bold transition whitespace-nowrap">Fit · 100%</button>
+            <button id="btnZoomIn" type="button" class="w-7 h-7 rounded-lg bg-linen hover:bg-linen-border/60 border border-linen-border font-bold text-ink transition">+</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Letter Spacing / Advance Width -->
+      <section class="space-y-2 pt-4 border-t border-linen-border">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-[11px] font-bold uppercase tracking-wider text-scarlet">Letter Spacing</h3>
+          <div class="flex items-center gap-1">
+            <input id="advanceWidthInput" type="number" min="0" max="2200" step="10" value="680" class="w-16 px-1.5 py-0.5 rounded-lg bg-white border border-linen-border font-mono font-semibold text-scarlet text-center focus:outline-none focus:border-aegean" />
+            <button id="btnMatchGhostWidth" type="button" class="px-2 py-0.5 rounded-lg bg-aegean-light text-aegean border border-aegean/30 text-[11px] font-bold hover:bg-aegean/20 transition" title="Match width to reference letter">Fit</button>
+            <button id="btnZeroWidth" type="button" class="px-2 py-0.5 rounded-lg bg-scarlet-light text-scarlet border border-scarlet/30 text-[11px] font-bold hover:bg-scarlet/20 transition" title="Set 0 width for pulli (்)">0</button>
+          </div>
+        </div>
+        <input id="advanceWidthSlider" type="range" min="0" max="2200" step="10" value="680" class="w-full" />
+      </section>
+
+      <!-- 5. Edit Actions -->
+      <section class="space-y-2 pt-4 border-t border-linen-border">
+        <h3 class="text-[11px] font-bold uppercase tracking-wider text-scarlet">Edit Actions</h3>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="btnRedo" type="button" class="py-1.5 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-semibold text-ink transition">Redo</button>
+          <button id="btnCopyGlyph" type="button" class="py-1.5 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-semibold text-ink transition">Copy</button>
+          <button id="btnPasteGlyph" type="button" class="py-1.5 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-semibold text-ink transition">Paste</button>
+        </div>
+      </section>
+
+      <!-- 6. Word Preview & Test Words -->
+      <section class="space-y-2.5 pt-4 border-t border-linen-border">
+        <div class="flex items-center justify-between">
+          <h3 class="text-[11px] font-bold uppercase tracking-wider text-scarlet">Word Preview</h3>
+          <label class="flex items-center gap-1.5 cursor-pointer select-none font-medium text-ink">
+            <input id="autoContextToggle" type="checkbox" checked class="rounded border-linen-border text-aegean focus:ring-aegean" />
+            <span>Auto Word</span>
+          </label>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button id="toggleWordGuides" type="button" class="px-2.5 py-1 rounded-lg font-semibold border transition bg-aegean text-white border-aegean">Guides</button>
+          <button id="toggleWordGhost" type="button" class="px-2.5 py-1 rounded-lg font-semibold border transition bg-aegean text-white border-aegean">Ghost Ref</button>
+          <button id="toggleGlyphBoxes" type="button" class="px-2.5 py-1 rounded-lg font-semibold border transition bg-linen text-linen-muted border-linen-border hover:text-ink">Glyph Boxes</button>
+        </div>
+        <div id="tierTabs" class="flex flex-wrap bg-linen p-1 rounded-xl border border-linen-border gap-0.5"></div>
+        <div id="presetWordsRow" class="flex flex-wrap gap-1.5"></div>
+      </section>
+
+      <!-- 7. Inline Size Check (18 / 36 / 72px — never floats over canvas) -->
+      <section class="space-y-2 pt-4 border-t border-linen-border">
+        <h3 class="text-[11px] font-bold uppercase tracking-wider text-scarlet">Size Check</h3>
+        <div class="rounded-xl bg-linen border border-linen-border p-2.5 space-y-2 overflow-x-auto">
+          <div class="flex items-baseline gap-2.5 border-b border-linen-border/70 pb-1">
+            <span class="w-8 shrink-0 font-mono text-[10px] text-linen-muted">18px</span>
+            <span id="waterfall18" class="live-custom-font text-ink whitespace-nowrap leading-normal" style="font-size: 18px;">அம்மா</span>
+          </div>
+          <div class="flex items-baseline gap-2.5 border-b border-linen-border/70 pb-1">
+            <span class="w-8 shrink-0 font-mono text-[10px] text-linen-muted">36px</span>
+            <span id="waterfall36" class="live-custom-font text-ink whitespace-nowrap leading-normal" style="font-size: 36px;">அம்மா</span>
+          </div>
+          <div class="flex items-baseline gap-2.5">
+            <span class="w-8 shrink-0 font-mono text-[10px] text-linen-muted">72px</span>
+            <span id="waterfall72" class="live-custom-font text-ink whitespace-nowrap leading-normal" style="font-size: 72px;">அம்மா</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. Project Save / Load -->
+      <section class="space-y-2 pt-4 border-t border-linen-border">
+        <h3 class="text-[11px] font-bold uppercase tracking-wider text-scarlet">Project Files</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnSaveProject" type="button" class="py-2 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-semibold text-ink transition">Save .JSON</button>
+          <button id="btnLoadProject" type="button" class="py-2 rounded-xl bg-linen hover:bg-linen-border/60 border border-linen-border font-semibold text-ink transition">Load .JSON</button>
+        </div>
+        <input id="projectFileInput" type="file" accept=".json,application/json" class="hidden" />
+        <p class="text-[10px] text-linen-muted leading-snug">Progress auto-saves in this browser. Save a <span class="font-mono">.json</span> backup to continue on another device.</p>
+      </section>
+
+    </div>
+  </aside>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none"></div>
+
+  <!-- ==================== STUDIO SCRIPT ==================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      /* =====================================================================
+         1. TAMIL UNICODE CHARACTER SET & PROGRESSIVE TEST WORDS
+         ===================================================================== */
+      const CATEGORIES = [
+        {
+          id: 'vowels',
+          label: 'உயிர்',
+          fullTitle: 'உயிர் (Vowels)',
+          chars: [
+            { char: 'அ', code: 0x0B85, defaultWidth: 740 },
+            { char: 'ஆ', code: 0x0B86, defaultWidth: 920 },
+            { char: 'இ', code: 0x0B87, defaultWidth: 760 },
+            { char: 'ஈ', code: 0x0B88, defaultWidth: 760 },
+            { char: 'உ', code: 0x0B89, defaultWidth: 760 },
+            { char: 'ஊ', code: 0x0B8A, defaultWidth: 960 },
+            { char: 'எ', code: 0x0B8E, defaultWidth: 760 },
+            { char: 'ஏ', code: 0x0B8F, defaultWidth: 760 },
+            { char: 'ஐ', code: 0x0B90, defaultWidth: 900 },
+            { char: 'ஒ', code: 0x0B92, defaultWidth: 820 },
+            { char: 'ஓ', code: 0x0B93, defaultWidth: 840 },
+            { char: 'ஔ', code: 0x0B94, defaultWidth: 1420 },
+            { char: 'ஃ', code: 0x0B83, defaultWidth: 680 }
+          ]
+        },
+        {
+          id: 'consonants',
+          label: 'மெய்',
+          fullTitle: 'மெய் (Consonants)',
+          chars: [
+            { char: 'க', code: 0x0B95, defaultWidth: 700 },
+            { char: 'ங', code: 0x0B99, defaultWidth: 720 },
+            { char: 'ச', code: 0x0B9A, defaultWidth: 700 },
+            { char: 'ஞ', code: 0x0B9E, defaultWidth: 1080 },
+            { char: 'ட', code: 0x0B9F, defaultWidth: 660 },
+            { char: 'ண', code: 0x0BA3, defaultWidth: 1120 },
+            { char: 'த', code: 0x0BA4, defaultWidth: 720 },
+            { char: 'ந', code: 0x0BA8, defaultWidth: 760 },
+            { char: 'ப', code: 0x0BAA, defaultWidth: 680 },
+            { char: 'ம', code: 0x0BAE, defaultWidth: 700 },
+            { char: 'ய', code: 0x0BAF, defaultWidth: 720 },
+            { char: 'ர', code: 0x0BB0, defaultWidth: 640 },
+            { char: 'ல', code: 0x0BB2, defaultWidth: 760 },
+            { char: 'வ', code: 0x0BB5, defaultWidth: 740 },
+            { char: 'ழ', code: 0x0BB4, defaultWidth: 760 },
+            { char: 'ள', code: 0x0BB3, defaultWidth: 980 },
+            { char: 'ற', code: 0x0BB1, defaultWidth: 760 },
+            { char: 'ன', code: 0x0BA9, defaultWidth: 920 }
+          ]
+        },
+        {
+          id: 'grantha',
+          label: 'கிரந்தம்',
+          fullTitle: 'கிரந்தம் (Grantha)',
+          chars: [
+            { char: 'ஜ', code: 0x0B9C, defaultWidth: 820 },
+            { char: 'ஷ', code: 0x0BB7, defaultWidth: 880 },
+            { char: 'ஸ', code: 0x0BB8, defaultWidth: 860 },
+            { char: 'ஹ', code: 0x0BB9, defaultWidth: 960 },
+            { char: 'ஶ', code: 0x0BB6, defaultWidth: 820 }
+          ]
+        },
+        {
+          id: 'signs',
+          label: 'குறிகள்',
+          fullTitle: 'உயிர்மெய் குறிகள் (Vowel Signs)',
+          chars: [
+            { char: '்', display: '◌்', code: 0x0BCD, defaultWidth: 0, isMark: true },
+            { char: 'ா', code: 0x0BBE, defaultWidth: 480, isMark: false },
+            { char: 'ி', display: '◌ி', code: 0x0BBF, defaultWidth: 0, isMark: true },
+            { char: 'ீ', display: '◌ீ', code: 0x0BC0, defaultWidth: 0, isMark: true },
+            { char: 'ு', code: 0x0BC1, defaultWidth: 560 },
+            { char: 'ூ', code: 0x0BC2, defaultWidth: 560 },
+            { char: 'ௗ', code: 0x0BD7, defaultWidth: 900 },
+            { char: 'ெ', code: 0x0BC6, defaultWidth: 620, isMark: false },
+            { char: 'ே', code: 0x0BC7, defaultWidth: 620, isMark: false },
+            { char: 'ை', code: 0x0BC8, defaultWidth: 840, isMark: false },
+          ]
+        },
+        {
+          id: 'symbols',
+          label: '123 / .',
+          fullTitle: 'Numbers & Punctuation',
+          chars: [
+            { char: '0', code: 0x0030, defaultWidth: 560 },
+            { char: '1', code: 0x0031, defaultWidth: 460 },
+            { char: '2', code: 0x0032, defaultWidth: 540 },
+            { char: '3', code: 0x0033, defaultWidth: 540 },
+            { char: '4', code: 0x0034, defaultWidth: 560 },
+            { char: '5', code: 0x0035, defaultWidth: 540 },
+            { char: '6', code: 0x0036, defaultWidth: 540 },
+            { char: '7', code: 0x0037, defaultWidth: 520 },
+            { char: '8', code: 0x0038, defaultWidth: 540 },
+            { char: '9', code: 0x0039, defaultWidth: 540 },
+            { char: '.', code: 0x002E, defaultWidth: 280 },
+            { char: ',', code: 0x002C, defaultWidth: 280 },
+            { char: '!', code: 0x0021, defaultWidth: 300 },
+            { char: '?', code: 0x003F, defaultWidth: 520 },
+            { char: '-', code: 0x002D, defaultWidth: 400 },
+            { char: ' ', display: '␠', code: 0x0020, defaultWidth: 320 }
+          ]
+        }
+      ];
+
+      const CONS = CATEGORIES[1].chars.map(c => c.char);
+      let pua = 0xE000;
+      const lig = t => ({ char: t, code: pua++, seq: Array.from(t, x => x.codePointAt(0)), defaultWidth: 800 });
+      [['u','உகரம்',CONS.map(c => c + 'ு')], ['uu','ஊகாரம்',CONS.map(c => c + 'ூ')], ['special','சிறப்பு',['டி','டீ','க்ஷ','ஸ்ரீ']]]
+        .forEach(([id,label,list]) => CATEGORIES.splice(CATEGORIES.length - 1, 0, { id, label, fullTitle: label, chars: list.map(lig) }));
+      // wider defaults to match the full-size guide
+      CATEGORIES.slice(0, -1).forEach(cat => cat.chars.forEach(c => { c.defaultWidth = Math.round(c.defaultWidth * 1.3); }));
+
+      const ALL_CHARS = CATEGORIES.flatMap(cat =>
+        cat.chars.map(c => ({ ...c, categoryId: cat.id }))
+      );
+
+      // Progressive Tamil word tiers (Basic -> Complex)
+      const WORD_TIERS = [
+        { id: 'basic', label: '1. Basic', words: ['அம்மா', 'அப்பா', 'கடல்', 'மரம்', 'தமிழ்'] },
+        { id: 'pulli', label: '2. Pulli (்)', words: ['வணக்கம்', 'பக்கம்', 'சட்டம்', 'கண்ணன்', 'நன்றி'] },
+        { id: 'kombu', label: '3. Kombu', words: ['கோவில்', 'கைபேசி', 'வெற்றி', 'சோலை', 'காலை'] },
+        { id: 'complex', label: '4. Complex', words: ['ஔவையார்', 'சென்னை', 'தமிழ்நாடு', 'வாழ்த்துக்கள்', 'ஜெயம்', 'ஹலோ'] }
+      ];
+
+      const AUTO_CONTEXT_WORDS = {
+        'அ': 'அம்மா', 'ஆ': 'ஆலயம்', 'இ': 'இனிமை', 'ஈ': 'ஈகை', 'உ': 'உலகம்', 'ஊ': 'ஊர்',
+        'எ': 'எண்ணம்', 'ஏ': 'ஏணி', 'ஐ': 'ஐந்து', 'ஒ': 'ஒற்றுமை', 'ஓ': 'ஓடம்', 'ஔ': 'ஔவை', 'ஃ': 'எஃகு',
+        'க': 'கடல்', 'ங': 'தங்கம்', 'ச': 'சட்டம்', 'ஞ': 'ஞானம்', 'ட': 'கடல்', 'ண': 'வணக்கம்',
+        'த': 'தமிழ்', 'ந': 'நன்றி', 'ப': 'பக்கம்', 'ம': 'மரம்', 'ய': 'ஜெயம்', 'ர': 'மரம்',
+        'ல': 'கடல்', 'வ': 'வணக்கம்', 'ழ': 'தமிழ்', 'ள': 'பள்ளி', 'ற': 'வெற்றி', 'ன': 'சென்னை',
+        'ஜ': 'ஜெயம்', 'ஷ': 'வருஷம்', 'ஸ': 'பஸ்', 'ஹ': 'ஹலோ', 'ஶ': 'ஶ்ரீ',
+        '்': 'வணக்கம்', 'ா': 'காலை', 'ி': 'கோவில்', 'ீ': 'நீர்', 'ு': 'ஜுரம்', 'ூ': 'ஜூன்',
+        'ெ': 'வெற்றி', 'ே': 'கைபேசி', 'ை': 'சென்னை', 'ொ': 'கொடி', 'ோ': 'கோவில்', 'ௌ': 'கௌரவம்'
+      };
+
+      const STORAGE_KEY = 'tamil_unicode_font_studio_v3';
+
+      /* =====================================================================
+         2. FONT METRICS, COLOR TOKENS & STATE
+         ===================================================================== */
+      const PALETTE = {
+        aegean: '#1664B0',
+        scarlet: '#D21624',
+        ink: '#182B40',
+        ghost: '110, 101, 90',
+        muted: '#6E655A'
+      };
+
+      const FONT_METRICS = {
+        unitsPerEm: 1000,
+        ascender: 900,
+        capHeight: 600,
+        baseline: 0,
+        descender: -350
+      };
+
+      const BASE_VIEW_SPAN = 1300;
+      const ORIGIN_LEFT_RATIO = 0.14;
+      const BASELINE_TOP_RATIO = 0.70;
+
+      const state = {
+        activeCategoryId: 'vowels',
+        activeCode: 0x0B85,
+        tool: 'draw',
+        nibMode: 'round',
+        strokeWidth: 32,
+        nibAngle: 35,
+        smoothing: 2,
+        showGhost: true,
+        ghostScale: 1.0,
+        ghostOpacity: 0.20,
+        canvasZoom: 1.0,
+        autoFitCanvas: true,
+        drawViewW: 480,
+        drawViewH: 480,
+        hoverPos: null,
+        showSizePreview: false,
+        isDrawing: false,
+        isDraggingHandle: false,
+        currentStroke: null,
+        clipboard: null,
+        fontFamily: 'MyTamilFont',
+        previewWord: 'அம்மா',
+        activeTierId: 'basic',
+        autoContext: true,
+        showWordGuides: true,
+        showWordGhost: true,
+        showGlyphBoxes: false,
+        compiledFont: null,
+        glyphs: {}
+      };
+
+      // Initialize per-glyph stroke & metric containers for all supported characters
+      for (const item of ALL_CHARS) {
+        state.glyphs[item.code] = {
+          strokes: [],
+          advanceWidth: item.defaultWidth !== undefined ? item.defaultWidth : 680,
+          undoStack: [],
+          redoStack: []
+        };
+      }
+
+      /* =====================================================================
+         3. DOM ELEMENT REFERENCES
+         ===================================================================== */
+      const drawCanvas = document.getElementById('drawCanvas');
+      const drawCtx = drawCanvas.getContext('2d');
+      const drawCanvasContainer = document.getElementById('drawCanvasContainer');
+      const wordPreviewWrap = document.getElementById('wordPreviewWrap');
+      const wordCanvas = document.getElementById('wordPreviewCanvas');
+      const wordCtx = wordCanvas.getContext('2d');
+      const topRulerStrip = document.getElementById('topRulerStrip');
+      const advDragHandle = document.getElementById('advDragHandle');
+
+      const fontFamilyInput = document.getElementById('fontFamilyInput');
+      const completionCountEl = document.getElementById('completionCount');
+      const totalGlyphCountEl = document.getElementById('totalGlyphCount');
+      const completionBarEl = document.getElementById('completionBar');
+
+      const glyphSidebar = document.getElementById('glyphSidebar');
+      const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+      const btnToggleSidebar = document.getElementById('btnToggleSidebar');
+      const btnCloseSidebar = document.getElementById('btnCloseSidebar');
+      const categoryTabsEl = document.getElementById('categoryTabs');
+      const charGridScrollContainer = document.getElementById('charGridScrollContainer');
+      const activeCategoryTitleEl = document.getElementById('activeCategoryTitle');
+      const categoryProgressEl = document.getElementById('categoryProgress');
+      const charGridEl = document.getElementById('charGrid');
+
+      const wordPreviewInput = document.getElementById('wordPreviewInput');
+      const currentGlyphBadgeEl = document.getElementById('currentGlyphBadge');
+      const currentGlyphUnicodeEl = document.getElementById('currentGlyphUnicode');
+      const nibPreviewDot = document.getElementById('nibPreviewDot');
+      const btnSizeDec = document.getElementById('btnSizeDec');
+      const strokeWidthSlider = document.getElementById('strokeWidth');
+      const btnSizeInc = document.getElementById('btnSizeInc');
+      const strokeWidthVal = document.getElementById('strokeWidthVal');
+      const btnUndo = document.getElementById('btnUndo');
+      const btnRedo = document.getElementById('btnRedo');
+
+      const canvasProgressBadgeEl = document.getElementById('canvasProgressBadge');
+      const canvasPrevCharEl = document.getElementById('canvasPrevChar');
+      const canvasNextCharEl = document.getElementById('canvasNextChar');
+      const mobilePrevCharEl = document.getElementById('mobilePrevChar');
+      const mobileNextCharEl = document.getElementById('mobileNextChar');
+
+      const optionsDrawer = document.getElementById('optionsDrawer');
+      const optionsBackdrop = document.getElementById('optionsBackdrop');
+      const btnOpenOptions = document.getElementById('btnOpenOptions');
+      const btnCloseOptions = document.getElementById('btnCloseOptions');
+
+      const nibAngleGroup = document.getElementById('nibAngleGroup');
+      const nibAngleSlider = document.getElementById('nibAngle');
+      const nibAngleVal = document.getElementById('nibAngleVal');
+      const ghostToggle = document.getElementById('ghostToggle');
+      const ghostScaleSlider = document.getElementById('ghostScale');
+      const ghostScaleVal = document.getElementById('ghostScaleVal');
+      const ghostOpacitySlider = document.getElementById('ghostOpacity');
+
+      const btnZoomOut = document.getElementById('btnZoomOut');
+      const btnZoomFit = document.getElementById('btnZoomFit');
+      const btnZoomIn = document.getElementById('btnZoomIn');
+      const advanceWidthInput = document.getElementById('advanceWidthInput');
+      const advanceWidthSlider = document.getElementById('advanceWidthSlider');
+
+      const autoContextToggle = document.getElementById('autoContextToggle');
+      const toggleWordGuidesBtn = document.getElementById('toggleWordGuides');
+      const toggleWordGhostBtn = document.getElementById('toggleWordGhost');
+      const toggleGlyphBoxesBtn = document.getElementById('toggleGlyphBoxes');
+      const tierTabsEl = document.getElementById('tierTabs');
+      const presetWordsRowEl = document.getElementById('presetWordsRow');
+
+      const waterfall18 = document.getElementById('waterfall18');
+      const waterfall36 = document.getElementById('waterfall36');
+      const waterfall72 = document.getElementById('waterfall72');
+      const projectFileInput = document.getElementById('projectFileInput');
+
+      /* =====================================================================
+         4. COORDINATE TRANSFORMS, AUTO-FIT & HELPERS
+         ===================================================================== */
+      // Computes the responsive font-unit-to-canvas transform using current zoom and view size
+      function guideInfo(meta) {
+        if (!meta || meta.categoryId !== 'signs') return null;
+        const c = meta.char;
+        const before = { 'ா': 'க', 'ு': 'ஜ', 'ூ': 'ஜ', 'ௗ': 'கெ' }[c];
+        const text = c === 'ௗ' ? 'கௌ' : (before || 'க') + c;
+        drawCtx.save();
+        drawCtx.font = `400 ${1000 * state.ghostScale}px "Noto Sans Tamil", sans-serif`;
+        const width = drawCtx.measureText(text).width;
+        const dx = meta.isMark ? -width : before ? -drawCtx.measureText(before).width : 0;
+        drawCtx.restore();
+        return { text, dx, left: 80 - dx, right: Math.max(width + dx, 300) };
+      }
+
+      function getViewTransform() {
+        const w = Math.max(1, state.drawViewW || 480);
+        const h = Math.max(1, state.drawViewH || 480);
+        const zoom = Math.max(0.4, Math.min(1.5, state.canvasZoom || 1));
+        const span = BASE_VIEW_SPAN / zoom;
+        const scale = Math.min(w, h) / span;
+        const minX = -Math.max(span * ORIGIN_LEFT_RATIO, guideInfo(getActiveCharMeta())?.left || 0);
+        const maxY = span * BASELINE_TOP_RATIO;
+        const offsetX = (w - span * scale) / 2;
+        const offsetY = (h - span * scale) / 2;
+        return { w, h, span, scale, minX, maxY, offsetX, offsetY };
+      }
+
+      function fontToCanvas(fx, fy) {
+        const vt = getViewTransform();
+        return {
+          x: vt.offsetX + (fx - vt.minX) * vt.scale,
+          y: vt.offsetY + (vt.maxY - fy) * vt.scale
+        };
+      }
+
+      function canvasToFont(cx, cy) {
+        const vt = getViewTransform();
+        return {
+          x: vt.minX + (cx - vt.offsetX) / vt.scale,
+          y: vt.maxY - (cy - vt.offsetY) / vt.scale
+        };
+      }
+
+      function getCanvasCoords(e) {
+        const rect = drawCanvas.getBoundingClientRect();
+        // Keep internal canvas dimensions synchronized if layout shifted unexpectedly
+        if (Math.abs(rect.width - state.drawViewW) > 1 || Math.abs(rect.height - state.drawViewH) > 1) {
+          syncDrawCanvasSize();
+        }
+        return {
+          cx: e.clientX - rect.left,
+          cy: e.clientY - rect.top
+        };
+      }
+
+      function syncDrawCanvasSize() {
+        const rect = drawCanvasContainer.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        state.drawViewW = rect.width;
+        state.drawViewH = rect.height;
+        drawCanvas.width = Math.max(1, Math.round(rect.width * dpr));
+        drawCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+        drawCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (state.autoFitCanvas) applyAutoFitZoom();
+        updateAdvHandlePosition();
+        renderDrawCanvas();
+      }
+
+      function measureGhostWidthFontUnits(meta) {
+        if (!meta || meta.char === ' ') return 320;
+        const refSize = 1000 * state.ghostScale;
+        drawCtx.save();
+        drawCtx.font = `400 ${refSize}px "Noto Sans Tamil", sans-serif`;
+        const m = drawCtx.measureText(meta.char);
+        drawCtx.restore();
+        const right = typeof m.actualBoundingBoxRight === 'number' ? m.actualBoundingBoxRight : m.width;
+        const left = typeof m.actualBoundingBoxLeft === 'number' ? Math.max(0, m.actualBoundingBoxLeft) : 0;
+        return Math.max(m.width || 0, right + left);
+      }
+
+      function computeAutoFitZoom(meta, glyph) {
+        const info = guideInfo(meta);
+        if (info) return Math.max(0.4, Math.min(1, BASE_VIEW_SPAN / Math.max(BASE_VIEW_SPAN, info.left + info.right + 100, (info.right + 100) / (1 - ORIGIN_LEFT_RATIO))));
+        const ghostX = 0;
+        const ghostW = measureGhostWidthFontUnits(meta);
+        let maxRight = Math.max(1060, ghostX + ghostW + 130);
+        if (glyph) {
+          maxRight = Math.max(maxRight, (glyph.advanceWidth || 0) + 100);
+          for (const stroke of glyph.strokes) {
+            for (const p of stroke.points) {
+              if (p.x + 90 > maxRight) maxRight = p.x + 90;
+            }
+          }
+        }
+        const spanNeeded = maxRight / (1 - ORIGIN_LEFT_RATIO);
+        const zoom = BASE_VIEW_SPAN / spanNeeded;
+        return Math.max(0.40, Math.min(1.0, Math.round(zoom * 100) / 100));
+      }
+
+      function updateZoomUI() {
+        const pct = Math.round(state.canvasZoom * 100);
+        btnZoomFit.textContent = state.autoFitCanvas ? `Fit · ${pct}%` : `${pct}%`;
+        btnZoomFit.className = state.autoFitCanvas
+          ? 'px-2.5 h-7 rounded-lg bg-aegean-light border border-aegean/30 text-aegean font-mono text-[11px] font-bold transition whitespace-nowrap'
+          : 'px-2.5 h-7 rounded-lg bg-linen border border-linen-border text-ink font-mono text-[11px] font-semibold transition whitespace-nowrap';
+      }
+
+      function applyAutoFitZoom() {
+        state.canvasZoom = computeAutoFitZoom(getActiveCharMeta(), getActiveGlyph());
+        updateZoomUI();
+      }
+
+      function formatUnicode(code) {
+        return 'U+' + code.toString(16).toUpperCase().padStart(4, '0');
+      }
+
+      function getActiveCharMeta() {
+        return ALL_CHARS.find(c => c.code === state.activeCode);
+      }
+
+      function getActiveGlyph() {
+        return state.glyphs[state.activeCode];
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        const styles = {
+          info: 'bg-ink text-linen-paper border-ink',
+          success: 'bg-aegean text-white border-aegean-dark',
+          error: 'bg-scarlet text-white border-scarlet-dark'
+        };
+        toast.className = `pointer-events-auto px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-xl transition-all duration-200 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+
+        requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 250);
+        }, 2400);
+      }
+
+      /* =====================================================================
+         5. STROKE SMOOTHING & VECTOR OUTLINE ENGINE
+         ===================================================================== */
+      function smoothPoints(points, iterations) {
+        if (!points || points.length < 3 || iterations <= 0) return points;
+        let pts = points.map(p => ({ x: p.x, y: p.y }));
+        for (let iter = 0; iter < iterations; iter++) {
+          const next = [pts[0]];
+          for (let i = 1; i < pts.length - 1; i++) {
+            next.push({
+              x: 0.25 * pts[i - 1].x + 0.5 * pts[i].x + 0.25 * pts[i + 1].x,
+              y: 0.25 * pts[i - 1].y + 0.5 * pts[i].y + 0.25 * pts[i + 1].y
+            });
+          }
+          next.push(pts[pts.length - 1]);
+          pts = next;
+        }
+        return pts;
+      }
+
+      // Ensure every TrueType outer contour uses consistent clockwise winding (Y-up)
+      // so overlapping strokes and pulli dots never punch hollow white holes.
+      // true when a dot or sign drawing is big enough to contain a whole letter
+      function hasLetter(code, strokes) {
+        if (![0x0BCD, 0x0BBF, 0x0BC0].includes(code) || !strokes.length) return false;
+        const p = strokes.flatMap(q => q.points);
+        const size = k => Math.max(...p.map(q => q[k])) - Math.min(...p.map(q => q[k]));
+        return code === 0x0BCD ? Math.max(size('x'), size('y')) > 320 : size('x') > 600;
+      }
+
+      function hull(p) {
+        p.sort((a, b) => a.x - b.x || a.y - b.y);
+        const half = list => { const h = []; for (const q of list) { while (h.length > 1 && (h.at(-1).x - h.at(-2).x) * (q.y - h.at(-2).y) - (h.at(-1).y - h.at(-2).y) * (q.x - h.at(-2).x) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+        return [...half(p), ...half([...p].reverse())].reverse();
+      }
+
+      function strokePolys(stroke) {
+        let kept;
+        const all = smoothPoints(stroke.points, stroke.smoothing || 0);
+        const pts = all.filter((p, i) => {
+          if (i === 0) kept = p;
+          else if (i < all.length - 1 && Math.hypot(p.x - kept.x, p.y - kept.y) < 14) return false;
+          kept = p;
+          return true;
+        });
+        const r = (stroke.width || 32) / 2;
+        const a = (stroke.nibAngle || 35) * Math.PI / 180, c = Math.cos(a), n = Math.sin(a);
+        const nib = stroke.nibMode === 'calligraphy'
+          ? [[1,1],[1,-1],[-1,-1],[-1,1]].map(([i,j]) => ({ x: r * (i * c - j * 0.3 * n), y: r * (i * n + j * 0.3 * c) }))
+          : Array.from({ length: 12 }, (_, i) => ({ x: r * Math.cos(i * Math.PI / 6), y: r * Math.sin(i * Math.PI / 6) }));
+        const at = p => nib.map(o => ({ x: p.x + o.x, y: p.y + o.y }));
+        if (pts.length === 1) return [hull(at(pts[0]))];
+        return pts.slice(1).map((p, i) => hull([...at(pts[i]), ...at(p)]));
+      }
+
+      /* =====================================================================
+         6. RENDER DRAWING CANVAS & TOP RULER HANDLE
+         ===================================================================== */
+      function updateAdvHandlePosition() {
+        const glyph = getActiveGlyph();
+        if (!glyph) return;
+        const vt = getViewTransform();
+        const advPx = vt.offsetX + (glyph.advanceWidth - vt.minX) * vt.scale;
+        const pct = (advPx / vt.w) * 100;
+        advDragHandle.style.left = `${Math.max(7, Math.min(93, pct))}%`;
+        advDragHandle.textContent = `${glyph.advanceWidth}`;
+      }
+
+      function renderDrawCanvas() {
+        const vt = getViewTransform();
+        drawCtx.clearRect(0, 0, vt.w, vt.h);
+
+        const glyph = getActiveGlyph();
+        const meta = getActiveCharMeta();
+        if (!glyph) return;
+
+        const ascY = fontToCanvas(0, FONT_METRICS.ascender).y;
+        const baseY = fontToCanvas(0, FONT_METRICS.baseline).y;
+        const descY = fontToCanvas(0, FONT_METRICS.descender).y;
+        const originX = fontToCanvas(0, 0).x;
+        const advX = fontToCanvas(glyph.advanceWidth, 0).x;
+
+        // Subtle warm Aegean tint inside letter advance box
+        drawCtx.fillStyle = 'rgba(22, 100, 176, 0.04)';
+        drawCtx.fillRect(originX, ascY, advX - originX, descY - ascY);
+
+        // Horizontal Metric Guides
+        function drawHGuide(fy, label, color, dashed = true) {
+          const y = fontToCanvas(0, fy).y;
+          drawCtx.save();
+          drawCtx.beginPath();
+          if (dashed) drawCtx.setLineDash([5, 5]);
+          drawCtx.strokeStyle = color;
+          drawCtx.lineWidth = 1;
+          drawCtx.moveTo(0, y);
+          drawCtx.lineTo(vt.w, y);
+          drawCtx.stroke();
+          drawCtx.fillStyle = color;
+          drawCtx.font = '600 9px Inter, sans-serif';
+          drawCtx.fillText(label, 8, y - 4);
+          drawCtx.restore();
+        }
+
+        drawHGuide(FONT_METRICS.ascender, 'Asc', 'rgba(110, 101, 90, 0.45)', true);
+        drawHGuide(FONT_METRICS.capHeight, 'Top', 'rgba(22, 100, 176, 0.35)', true);
+        drawHGuide(FONT_METRICS.baseline, 'Base', 'rgba(22, 100, 176, 0.80)', false);
+        drawHGuide(FONT_METRICS.descender, 'Desc', 'rgba(110, 101, 90, 0.45)', true);
+
+        // Left Origin Guide (x = 0)
+        drawCtx.save();
+        drawCtx.beginPath();
+        drawCtx.strokeStyle = 'rgba(110, 101, 90, 0.35)';
+        drawCtx.lineWidth = 1;
+        drawCtx.moveTo(originX, 0);
+        drawCtx.lineTo(originX, vt.h);
+        drawCtx.stroke();
+        drawCtx.restore();
+
+        // Advance Width Guide Line (Scarlet Bikini)
+        drawCtx.save();
+        drawCtx.beginPath();
+        drawCtx.setLineDash([6, 5]);
+        drawCtx.strokeStyle = state.isDraggingHandle ? PALETTE.scarlet : 'rgba(210, 22, 36, 0.55)';
+        drawCtx.lineWidth = state.isDraggingHandle ? 2.5 : 1.5;
+        drawCtx.moveTo(advX, 0);
+        drawCtx.lineTo(advX, vt.h);
+        drawCtx.stroke();
+        drawCtx.restore();
+
+        // Ghost Reference Letter
+        if (state.showGhost && meta && meta.char !== ' ') {
+          drawCtx.save();
+          const fontSizePx = 1000 * state.ghostScale * vt.scale;
+          drawCtx.font = `400 ${fontSizePx}px "Noto Sans Tamil", sans-serif`;
+          drawCtx.fillStyle = `rgba(${PALETTE.ghost}, ${state.ghostOpacity})`;
+          drawCtx.textBaseline = 'alphabetic';
+          drawCtx.textAlign = 'left';
+          // marks: show them on க, which ends at the origin
+          const info = guideInfo(meta);
+          const isSign = !!info;
+          drawCtx.fillText(info ? info.text : meta.char, info ? fontToCanvas(info.dx, 0).x : originX, baseY);
+          if (isSign) {
+            drawCtx.fillStyle = PALETTE.scarlet;
+            drawCtx.font = '600 13px Inter, sans-serif';
+            drawCtx.textAlign = 'center';
+            drawCtx.fillText(hasLetter(meta.code, glyph.strokes) ? 'Not used yet: tap Clear, draw only the sign' : `Draw only the sign, not ${'ுூ'.includes(meta.char) ? 'ஜ' : 'க'}`, vt.w / 2, vt.h - 10);
+          }
+          drawCtx.restore();
+        }
+
+        // Committed & Active Strokes (crisp ink on warm Sandy Linen paper)
+        const allStrokes = state.currentStroke
+          ? [...glyph.strokes, state.currentStroke]
+          : glyph.strokes;
+
+        drawCtx.fillStyle = PALETTE.ink;
+        for (const stroke of allStrokes) {
+          for (const poly of strokePolys(stroke)) {
+          drawCtx.beginPath();
+          const p0 = fontToCanvas(poly[0].x, poly[0].y);
+          drawCtx.moveTo(p0.x, p0.y);
+          for (let i = 1; i < poly.length; i++) {
+            const p = fontToCanvas(poly[i].x, poly[i].y);
+            drawCtx.lineTo(p.x, p.y);
+          }
+          drawCtx.closePath();
+          drawCtx.fill();
+        }
+        }
+
+        // Live Brush / Eraser Size Preview Ring
+        if (!state.isDrawing && (state.hoverPos || state.showSizePreview)) {
+          const previewPos = state.hoverPos || { fx: (glyph.advanceWidth || 680) / 2, fy: 280 };
+          const c = fontToCanvas(previewPos.fx, previewPos.fy);
+          drawCtx.save();
+          if (state.tool === 'erase') {
+            drawCtx.beginPath();
+            drawCtx.setLineDash([4, 4]);
+            drawCtx.strokeStyle = 'rgba(210, 22, 36, 0.85)';
+            drawCtx.fillStyle = 'rgba(210, 22, 36, 0.12)';
+            drawCtx.lineWidth = 1.5;
+            drawCtx.arc(c.x, c.y, 44 * vt.scale, 0, Math.PI * 2);
+            drawCtx.fill();
+            drawCtx.stroke();
+          } else {
+            const halfPx = (state.strokeWidth / 2) * vt.scale;
+            drawCtx.translate(c.x, c.y);
+            drawCtx.strokeStyle = 'rgba(22, 100, 176, 0.85)';
+            drawCtx.fillStyle = 'rgba(22, 100, 176, 0.18)';
+            drawCtx.lineWidth = 1.5;
+            if (state.nibMode === 'calligraphy') {
+              drawCtx.rotate(-(state.nibAngle * Math.PI) / 180);
+              drawCtx.beginPath();
+              drawCtx.ellipse(0, 0, Math.max(2, halfPx), Math.max(1.5, halfPx * 0.36), 0, 0, Math.PI * 2);
+              drawCtx.fill();
+              drawCtx.stroke();
+            } else {
+              drawCtx.beginPath();
+              drawCtx.arc(0, 0, Math.max(2, halfPx), 0, Math.PI * 2);
+              drawCtx.fill();
+              drawCtx.stroke();
+            }
+          }
+          drawCtx.restore();
+        }
+      }
+
+      /* =====================================================================
+         7. INTERACTION: DRAWING, ERASER & RULER SPACING DRAG
+         ===================================================================== */
+      function pushUndoSnapshot() {
+        const glyph = getActiveGlyph();
+        if (!glyph) return;
+        glyph.undoStack.push(JSON.stringify(glyph.strokes));
+        if (glyph.undoStack.length > 50) glyph.undoStack.shift();
+        glyph.redoStack = [];
+      }
+
+      // Squared distance from point (px, py) to segment (ax, ay)-(bx, by) for accurate erasing
+      function pointToSegmentDistSq(px, py, ax, ay, bx, by) {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq === 0) return (px - ax) * (px - ax) + (py - ay) * (py - ay);
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+        const projX = ax + t * dx;
+        const projY = ay + t * dy;
+        return (px - projX) * (px - projX) + (py - projY) * (py - projY);
+      }
+
+      function eraseStrokeAt(fx, fy) {
+        const glyph = getActiveGlyph();
+        const hitRadius = 44 / Math.min(1, state.canvasZoom || 1);
+        const rSq = hitRadius * hitRadius;
+        for (let i = glyph.strokes.length - 1; i >= 0; i--) {
+          const pts = glyph.strokes[i].points;
+          if (pts.length === 1) {
+            const dx = pts[0].x - fx;
+            const dy = pts[0].y - fy;
+            if (dx * dx + dy * dy <= rSq) {
+              pushUndoSnapshot();
+              glyph.strokes.splice(i, 1);
+              onGlyphMutated();
+              return true;
+            }
+            continue;
+          }
+          for (let j = 0; j < pts.length - 1; j++) {
+            if (pointToSegmentDistSq(fx, fy, pts[j].x, pts[j].y, pts[j + 1].x, pts[j + 1].y) <= rSq) {
+              pushUndoSnapshot();
+              glyph.strokes.splice(i, 1);
+              onGlyphMutated();
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      drawCanvas.addEventListener('pointerdown', (e) => {
+        if (state.isDrawing) {
+          if (state.currentStroke && state.currentStroke.points.length > 1) getActiveGlyph().strokes.push(state.currentStroke);
+          state.isDrawing = false;
+          state.currentStroke = null;
+        }
+        state.pid = e.pointerId;
+        e.preventDefault();
+        try { drawCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+        const { cx, cy } = getCanvasCoords(e);
+        const fPos = canvasToFont(cx, cy);
+
+        if (state.tool === 'erase') {
+          state.isDrawing = true;
+          eraseStrokeAt(fPos.x, fPos.y);
+          return;
+        }
+
+        pushUndoSnapshot();
+        state.isDrawing = true;
+        state.currentStroke = {
+          points: [{ x: fPos.x, y: fPos.y }],
+          width: state.strokeWidth,
+          nibMode: state.nibMode,
+          nibAngle: state.nibAngle,
+          smoothing: state.smoothing
+        };
+        renderDrawCanvas();
+      });
+
+      drawCanvas.addEventListener('pointermove', (e) => {
+        if (state.isDrawing && e.pointerId !== state.pid) return;
+        const { cx, cy } = getCanvasCoords(e);
+        const fPos = canvasToFont(cx, cy);
+
+        if (!state.isDrawing) {
+          if (e.pointerType !== 'touch') {
+            state.hoverPos = { fx: fPos.x, fy: fPos.y };
+            renderDrawCanvas();
+          }
+          return;
+        }
+        e.preventDefault();
+
+        if (state.tool === 'erase') {
+          eraseStrokeAt(fPos.x, fPos.y);
+          return;
+        }
+
+        if (state.currentStroke) {
+          const pts = state.currentStroke.points;
+          const last = pts[pts.length - 1];
+          const dx = fPos.x - last.x;
+          const dy = fPos.y - last.y;
+          if (dx * dx + dy * dy >= 16) {
+            pts.push({ x: fPos.x, y: fPos.y });
+            renderDrawCanvas();
+          }
+        }
+      });
+
+      drawCanvas.addEventListener('pointerleave', () => {
+        if (!state.isDrawing && state.hoverPos) {
+          state.hoverPos = null;
+          renderDrawCanvas();
+        }
+      });
+
+      function finishDrawingStroke(e) {
+        if (e && e.pointerId !== undefined) {
+          try {
+            if (drawCanvas.hasPointerCapture(e.pointerId)) {
+              drawCanvas.releasePointerCapture(e.pointerId);
+            }
+          } catch (_) {}
+        }
+        if (!state.isDrawing || (e && e.pointerId !== state.pid)) return;
+        state.isDrawing = false;
+        if (state.currentStroke) {
+          const glyph = getActiveGlyph();
+          glyph.strokes.push(state.currentStroke);
+          state.currentStroke = null;
+          onGlyphMutated();
+        }
+      }
+
+      drawCanvas.addEventListener('pointerup', finishDrawingStroke);
+      drawCanvas.addEventListener('lostpointercapture', finishDrawingStroke);
+      drawCanvas.addEventListener('pointercancel', finishDrawingStroke);
+      window.addEventListener('pointerup', (e) => {
+        finishDrawingStroke(e);
+        if (state.isDraggingHandle) {
+          if (e && e.pointerId !== undefined) {
+            try {
+              if (advDragHandle.hasPointerCapture(e.pointerId)) {
+                advDragHandle.releasePointerCapture(e.pointerId);
+              }
+            } catch (_) {}
+          }
+          state.isDraggingHandle = false;
+          renderDrawCanvas();
+          scheduleLiveFontLoad();
+          saveToLocalStorage();
+        }
+      });
+
+      // Top Ruler Advance-Width Handle Drag
+      advDragHandle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        state.isDraggingHandle = true;
+        try { advDragHandle.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!state.isDraggingHandle) return;
+        const rect = topRulerStrip.getBoundingClientRect();
+        const vt = getViewTransform();
+        const cx = e.clientX - rect.left;
+        const fx = vt.minX + (cx - vt.offsetX) / vt.scale;
+        const clamped = Math.max(0, Math.min(2200, Math.round(fx / 10) * 10));
+        getActiveGlyph().advanceWidth = clamped;
+        advanceWidthInput.value = clamped;
+        advanceWidthSlider.value = clamped;
+        updateAdvHandlePosition();
+        renderDrawCanvas();
+        renderWordPreviewCanvas();
+      });
+
+      /* =====================================================================
+         8. RENDER TOP LIVE WORD PREVIEW CANVAS
+         ===================================================================== */
+      function resizeWordPreviewCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const rect = wordPreviewWrap.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        wordCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        wordCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        wordCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        renderWordPreviewCanvas();
+      }
+
+      function renderWordPreviewCanvas() {
+        const { width, height } = wordPreviewWrap.getBoundingClientRect();
+        if (width <= 0 || height <= 0) return;
+        wordCtx.clearRect(0, 0, width, height);
+        const word = state.previewWord || 'அம்மா';
+        if (word !== state.builtWord) { state.builtWord = word; scheduleLiveFontLoad(); }
+        const base = Math.round(height * 0.72);
+        let size = Math.min(54, Math.max(32, height * 0.54));
+        const family = `"${state.liveFamily || 'none'}", "Noto Sans Tamil", sans-serif`;
+        wordCtx.font = `${size}px ${family}`;
+        const w = wordCtx.measureText(word).width;
+        if (w > width - 40) size *= (width - 40) / w;
+        wordCtx.font = `${size}px ${family}`;
+        const x = Math.max(20, (width - wordCtx.measureText(word).width) / 2);
+        if (state.showWordGuides) { wordCtx.fillStyle = 'rgba(22,100,176,0.4)'; wordCtx.fillRect(0, base, width, 1); }
+        let before = '';
+        for (const { segment } of new Intl.Segmenter('ta').segment(word)) {
+          const left = x + wordCtx.measureText(before).width;
+          before += segment;
+          const w2 = x + wordCtx.measureText(before).width - left;
+          if (segment.includes(String.fromCodePoint(...(getActiveCharMeta().seq || [state.activeCode])))) {
+            wordCtx.fillStyle = 'rgba(22,100,176,0.18)';
+            wordCtx.fillRect(left, 4, w2, height - 8);
+          }
+          if (state.showGlyphBoxes) { wordCtx.strokeStyle = 'rgba(210,22,36,0.45)'; wordCtx.strokeRect(left, 4, w2, height - 8); }
+        }
+        wordCtx.fillStyle = PALETTE.ink;
+        wordCtx.fillText(word, x, base);
+        const need = [...new Set(Array.from(new Intl.Segmenter('ta').segment(word.replace(/\s/g, '')), g => g.segment))]
+          .flatMap(g => { const c = ALL_CHARS.find(a => a.char === g); return c ? [c] : Array.from(g.normalize('NFD'), ch => ALL_CHARS.find(a => a.char === ch)).filter(Boolean); })
+          .filter(c => !state.glyphs[c.code].strokes.length || hasLetter(c.code, state.glyphs[c.code].strokes)).map(c => c.display || c.char);
+        if (need.length) {
+          wordCtx.font = '600 11px "Noto Sans Tamil", sans-serif';
+          wordCtx.fillStyle = PALETTE.scarlet;
+          wordCtx.fillText('Not your drawing yet: ' + [...new Set(need)].join(' '), 8, height - 5);
+        }
+      }
+
+      /* =====================================================================
+         9. OPENTYPE.JS REAL UNICODE TTF COMPILER & LIVE @FONT-FACE
+         ===================================================================== */
+      function buildOpentypeFont(only) {
+        if (typeof opentype === 'undefined') return null;
+
+        const glyphs = [];
+
+        // Mandatory .notdef glyph
+        const notdefPath = new opentype.Path();
+        notdefPath.moveTo(100, 0); notdefPath.lineTo(100, 700);
+        notdefPath.lineTo(500, 700); notdefPath.lineTo(500, 0);
+        notdefPath.close();
+        glyphs.push(new opentype.Glyph({
+          name: '.notdef', unicode: 0, advanceWidth: 600, path: notdefPath
+        }));
+
+        // Space glyph (U+0020)
+        const spaceData = state.glyphs[0x0020];
+        glyphs.push(new opentype.Glyph({
+          name: 'space',
+          unicode: 0x0020,
+          advanceWidth: spaceData ? Math.max(0, Math.round(spaceData.advanceWidth)) : 320,
+          path: new opentype.Path()
+        }));
+
+        // space each letter from its ink, and leave out signs that contain a letter
+        const G = {};
+        for (const it of ALL_CHARS) {
+          const g = state.glyphs[it.code];
+          const unused = only && !(it.seq || [it.code]).every(c => only.has(c));
+          let strokes = unused || hasLetter(it.code, g.strokes) ? [] : g.strokes, adv = g.advanceWidth;
+          if (strokes.length && !it.isMark) {
+            const lo = Math.min(...strokes.flatMap(q => q.points.map(p => p.x - q.width / 2)));
+            const hi = Math.max(...strokes.flatMap(q => q.points.map(p => p.x + q.width / 2)));
+            strokes = strokes.map(q => ({ ...q, points: q.points.map(p => ({ x: p.x - lo + 40, y: p.y })) }));
+            adv = hi - lo + 80;
+          }
+          G[it.code] = { strokes, advanceWidth: adv };
+        }
+        const gid = {};
+        const drawn = c => G[c] && G[c].strokes.length > 0;
+        const add = (key, code, strokes, adv) => {
+          const path = new opentype.Path();
+          for (const st of strokes) for (const poly of strokePolys(st)) {
+            poly.forEach((p, i) => path[i ? 'lineTo' : 'moveTo'](Math.round(p.x), Math.round(p.y)));
+            path.close();
+          }
+          gid[key] = glyphs.length;
+          glyphs.push(new opentype.Glyph({ name: 'g' + key.toString(16), unicode: code, advanceWidth: Math.max(0, Math.round(adv)), path }));
+        };
+        gid[0x20] = 1;
+        for (const it of ALL_CHARS) {
+          if (it.code === 0x20 || !drawn(it.code)) continue;
+          add(it.code, it.seq ? undefined : it.code, G[it.code].strokes, G[it.code].advanceWidth);
+        }
+        const box = [[60,0],[60,500],[460,500],[460,0],[60,0]].map(([x, y]) => ({ x, y }));
+        for (const it of ALL_CHARS) {
+          if (!it.seq || !gid[it.code]) continue;
+          for (const c of it.seq) if (!gid[c] && ![0x0BCD, 0x0BBF, 0x0BC0].includes(c)) add(c, c, [{ points: box, width: 16 }], 520);
+        }
+        const rules = [];
+        for (const it of ALL_CHARS) {
+          if (it.seq && drawn(it.code) && it.seq.every(c => gid[c])) rules.push([it.seq.length > 2 ? 'akhn' : 'pres', it.seq, gid[it.code]]);
+        }
+        const sri = ALL_CHARS.find(c => c.char === 'ஸ்ரீ');
+        const alt = [0x0BB6, 0x0BCD, 0x0BB0, 0x0BC0];
+        if (sri && gid[sri.code] && alt.every(c => gid[c])) rules.push(['akhn', alt, gid[sri.code]]);
+        const line = (pts, width = 32) => ({ width, smoothing: 2, points: pts.map(([x, y]) => ({ x, y })) });
+        const hook = [[-330, 580], [-290, 700], [-180, 760], [-70, 710], [-30, 590], [-30, 0]];
+        const standIn = {
+          [0x0BCD]: [line([[-300, 730]], 75)],
+          [0x0BBF]: [line(hook)],
+          [0x0BC0]: [line(hook), line([[-30, 600], [-110, 640], [-130, 710], [-80, 730], [-40, 690]])]
+        };
+        const used = new Set();
+        for (const m of [0x0BCD, 0x0BBF, 0x0BC0]) {
+          if (gid[m]) continue;
+          used.add(m);
+          G[m] = { strokes: standIn[m], advanceWidth: 0 };
+          add(m, m, standIn[m], 0);
+        }
+        // fit pulli (centre), i and ii (right edge) to each drawn letter
+        const xs = c => G[c].strokes.flatMap(q => q.points.map(p => p.x));
+        const mid = v => (Math.min(...v) + Math.max(...v)) / 2;
+        [0x0BCD, 0x0BBF, 0x0BC0].forEach((m, n) => {
+          if (!drawn(m)) return;
+          for (const it of ALL_CHARS) {
+            const c = it.code;
+            if (!['consonants', 'grantha'].includes(it.categoryId) || !drawn(c)) continue;
+            if (m !== 0x0BCD && c === 0x0B9F) continue; // டி டீ are drawn by hand
+            const g = G[c];
+            let dx = g.advanceWidth;
+            if (m === 0x0BCD) dx = mid(xs(c)) - mid(xs(m));
+            else if (!used.has(m) && drawn(0x0B95)) dx = Math.max(...xs(c)) - Math.max(...xs(0x0B95)) + G[0x0B95].advanceWidth;
+            const key = 0x10000 * (n + 1) + c;
+            add(key, undefined, [...g.strokes, ...G[m].strokes.map(q => ({ ...q, points: q.points.map(p => ({ x: p.x + dx, y: p.y })) }))], g.advanceWidth);
+            rules.push(['pres', [c, m], gid[key]]);
+          }
+        });
+        const familyName = tachrist();
+        const font = new opentype.Font({
+          familyName,
+          styleName: 'Regular',
+          unitsPerEm: FONT_METRICS.unitsPerEm,
+          ascender: FONT_METRICS.ascender,
+          descender: FONT_METRICS.descender,
+          glyphs
+        });
+        rules.sort((a, b) => a[0].localeCompare(b[0]));
+        for (const [feature, seq, by] of rules) font.substitution.addLigature(feature, { sub: seq.map(c => gid[c]), by }, 'tml2');
+        return font;
+      }
+
+      function compileFontImmediate() {
+        try {
+          const typed = state.previewWord || 'அம்மா';
+          const word = typed.normalize('NFC') + typed.normalize('NFD');
+          state.compiledFont = buildOpentypeFont(new Set([0x0B95, ...Array.from(word, c => c.codePointAt(0))]));
+        } catch (err) {
+          console.warn('opentype.js compile skipped:', err);
+          state.compiledFont = null;
+        }
+      }
+
+      let fontFaceTimer = null;
+      let currentFontFace = null;
+
+      function scheduleLiveFontLoad() {
+        clearTimeout(fontFaceTimer);
+        fontFaceTimer = setTimeout(async () => {
+          try {
+            if (state.isDrawing) return scheduleLiveFontLoad();
+            compileFontImmediate();
+            if (!state.compiledFont) return;
+            const buffer = state.compiledFont.toArrayBuffer();
+            const name = 'Live' + Date.now();
+            const ff = new FontFace(name, buffer);
+            await ff.load();
+            if (currentFontFace) document.fonts.delete(currentFontFace);
+            document.fonts.add(ff);
+            currentFontFace = ff;
+            state.liveFamily = name;
+            renderWordPreviewCanvas();
+          } catch (err) {
+            console.warn('FontFace load skipped:', err);
+          }
+        }, 400);
+      }
+
+      function tachrist() {
+        return (state.fontFamily || '').replace(/[^a-zA-Z0-9]/g, '').replace(/(tamil|ta)christ$/i, '') .concat('tamilchrist');
+      }
+
+      document.getElementById('shareFont').onclick = async () => {
+        if (!state.fontFamily || state.fontFamily === 'MyTamilFont') return alert('Type your name in the font name box first.');
+        if (!confirm(`Publish "${tachrist()}" for everyone to see and download? It appears after approval.`)) return;
+        try {
+          const res = await fetch(`/api/fonts?name=${tachrist()}`, { method: 'POST', body: buildOpentypeFont().toArrayBuffer() });
+          alert(res.ok ? 'Sent. It will appear after approval.' : 'Could not send. Please try again.');
+        } catch (_) { alert('Could not send. Check your internet.'); }
+      };
+
+      function downloadTTF() {
+        try {
+          if (typeof opentype === 'undefined') {
+            showToast('Font compiler is still loading. Try again in a moment.', 'error');
+            return;
+          }
+          const drawnCount = ALL_CHARS.filter(c => c.code !== 0x0020 && state.glyphs[c.code].strokes.length > 0).length;
+          if (drawnCount === 0) {
+            showToast('Draw at least one letter before downloading!', 'error');
+            return;
+          }
+          const font = buildOpentypeFont();
+          const safeName = tachrist();
+          font.download(`${safeName}.otf`);
+          const skipped = ALL_CHARS.filter(c => c.seq && state.glyphs[c.code].strokes.length && !c.seq.every(p => state.glyphs[p].strokes.length)).map(c => c.char);
+          if (skipped.length) setTimeout(() => showToast(`Not working yet, draw their parts: ${skipped.join(' ')}`, 'error'), 2600);
+          showToast(`Downloaded ${safeName}.otf (${drawnCount} glyphs)!`, 'success');
+          if (/FBAN|FBAV|Instagram/i.test(navigator.userAgent)) {
+            setTimeout(() => {
+              showToast('If download did not start, tap ⋮ → Open in Browser (Chrome/Safari).', 'info');
+            }, 900);
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('Failed to compile .OTF font.', 'error');
+        }
+      }
+
+      /* =====================================================================
+         10. STATE MUTATION, AUTO-SAVE & PROJECT FILES
+         ===================================================================== */
+      function onGlyphMutated() {
+        updateProgressUI();
+        updateUndoRedoUI();
+        renderCharGrid(false);
+        updateAdvHandlePosition();
+        renderDrawCanvas();
+        renderWordPreviewCanvas();
+        scheduleLiveFontLoad();
+        saveToLocalStorage();
+      }
+
+      function saveToLocalStorage() {
+        try {
+          const serializedGlyphs = {};
+          for (const item of ALL_CHARS) {
+            const g = state.glyphs[item.code];
+            if (!g) continue;
+            if (g.strokes.length > 0 || g.advanceWidth !== (item.defaultWidth !== undefined ? item.defaultWidth : 680)) {
+              serializedGlyphs[item.code] = {
+                strokes: g.strokes,
+                advanceWidth: g.advanceWidth
+              };
+            }
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            version: 4,
+            fontFamily: state.fontFamily,
+            glyphs: serializedGlyphs
+          }));
+        } catch (err) {
+          console.warn('Auto-save skipped:', err);
+        }
+      }
+
+      function applyProjectPayload(data) {
+        if (!data || typeof data !== 'object') return false;
+        if (typeof data.fontFamily === 'string' && data.fontFamily.trim()) {
+          state.fontFamily = data.fontFamily.trim();
+        }
+        if (data.glyphs && typeof data.glyphs === 'object') {
+          for (const item of ALL_CHARS) {
+            const incoming = data.glyphs[item.code] || data.glyphs[String(item.code)];
+            if (!incoming || typeof incoming !== 'object') continue;
+            const target = state.glyphs[item.code];
+            if (Array.isArray(incoming.strokes)) {
+              target.strokes = incoming.strokes
+                .filter(s => s && Array.isArray(s.points) && s.points.length > 0)
+                .map(s => ({
+                  points: s.points
+                    .filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y))
+                    .map(p => ({ x: p.x, y: p.y })),
+                  width: Number.isFinite(s.width) ? s.width : 32,
+                  nibMode: s.nibMode === 'calligraphy' ? 'calligraphy' : 'round',
+                  nibAngle: Number.isFinite(s.nibAngle) ? s.nibAngle : 35,
+                  smoothing: Number.isFinite(s.smoothing) ? s.smoothing : 2
+                }));
+              if (!(data.version >= 4)) {
+                const k = 1000 / 720, x0 = item.isMark ? 120 : 40;
+                target.strokes.forEach(q => { q.width *= k; q.points.forEach(p => { p.x = (p.x - x0) * k; p.y *= k; }); });
+                if (item.isMark && target.strokes.length) {
+                  const max = Math.max(...target.strokes.flatMap(q => q.points.map(p => p.x)));
+                  if (max > 0) target.strokes.forEach(q => q.points.forEach(p => { p.x -= max + 20; }));
+                }
+                if (Number.isFinite(incoming.advanceWidth)) incoming.advanceWidth = Math.round(incoming.advanceWidth * k);
+              }
+              if ([0x0BBE, 0x0BD7].includes(item.code) && target.strokes.length) {
+                const px = target.strokes.flatMap(q => q.points.map(p => p.x));
+                const min = Math.min(...px), max = Math.max(...px);
+                if (min > 300) {
+                  target.strokes.forEach(q => q.points.forEach(p => { p.x += 40 - min; }));
+                  incoming.advanceWidth = Math.round(max - min + 80);
+                }
+              }
+              target.undoStack = [];
+              target.redoStack = [];
+            }
+            if (Number.isFinite(incoming.advanceWidth)) {
+              target.advanceWidth = Math.max(0, Math.min(2200, Math.round(incoming.advanceWidth)));
+            }
+          }
+        }
+        return true;
+      }
+
+      function loadFromLocalStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          applyProjectPayload(JSON.parse(raw));
+        } catch (err) {
+          console.warn('Could not load saved glyphs:', err);
+        }
+      }
+
+      function saveProjectJSON() {
+        try {
+          const exportGlyphs = {};
+          for (const item of ALL_CHARS) {
+            const g = state.glyphs[item.code];
+            if (!g) continue;
+            exportGlyphs[item.code] = {
+              strokes: g.strokes,
+              advanceWidth: g.advanceWidth
+            };
+          }
+          const payload = JSON.stringify({
+            version: 4,
+            fontFamily: state.fontFamily,
+            glyphs: exportGlyphs
+          }, null, 2);
+          const blob = new Blob([payload], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          const safeName = (state.fontFamily || 'MyTamilFont').replace(/[^a-zA-Z0-9_-]/g, '_') || 'MyTamilFont';
+          link.href = url;
+          link.download = `${safeName}-project.json`;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast(`Saved ${safeName}-project.json`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Could not save project file.', 'error');
+        }
+      }
+
+      function loadProjectJSON(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            if (!applyProjectPayload(parsed)) {
+              throw new Error('Invalid project structure');
+            }
+            fontFamilyInput.value = state.fontFamily;
+            if (state.autoFitCanvas) applyAutoFitZoom();
+            updateActiveGlyphUI();
+            renderCharGrid(false);
+            onGlyphMutated();
+            showToast('Project loaded successfully!', 'success');
+          } catch (err) {
+            console.error(err);
+            showToast('Invalid JSON project file.', 'error');
+          }
+        };
+        reader.onerror = () => showToast('Failed to read selected file.', 'error');
+        reader.readAsText(file);
+      }
+
+      /* =====================================================================
+         11. UI RENDERING, NAVIGATION & EDIT ACTIONS
+         ===================================================================== */
+      function updateNibPreviewDot() {
+        strokeWidthVal.textContent = String(state.strokeWidth);
+        const visualSize = Math.max(4, Math.min(15, Math.round(state.strokeWidth * 0.28 + 2)));
+        if (state.nibMode === 'calligraphy') {
+          nibPreviewDot.style.width = `${visualSize}px`;
+          nibPreviewDot.style.height = `${Math.max(3, Math.round(visualSize * 0.38))}px`;
+          nibPreviewDot.style.transform = `rotate(${-state.nibAngle}deg)`;
+        } else {
+          nibPreviewDot.style.width = `${visualSize}px`;
+          nibPreviewDot.style.height = `${visualSize}px`;
+          nibPreviewDot.style.transform = 'none';
+        }
+      }
+
+      function updateUndoRedoUI() {
+        const g = getActiveGlyph();
+        const canUndo = Boolean(g && g.undoStack.length > 0);
+        const canRedo = Boolean(g && g.redoStack.length > 0);
+        btnUndo.disabled = !canUndo;
+        btnRedo.disabled = !canRedo;
+        btnUndo.classList.toggle('opacity-45', !canUndo);
+        btnUndo.classList.toggle('cursor-not-allowed', !canUndo);
+        btnRedo.classList.toggle('opacity-45', !canRedo);
+        btnRedo.classList.toggle('cursor-not-allowed', !canRedo);
+      }
+
+      function updateProgressUI() {
+        const drawableChars = ALL_CHARS.filter(c => c.code !== 0x0020);
+        const drawnCount = drawableChars.filter(c => state.glyphs[c.code].strokes.length > 0).length;
+        const pct = drawableChars.length ? Math.round((drawnCount / drawableChars.length) * 100) : 0;
+
+        completionCountEl.textContent = String(drawnCount);
+        totalGlyphCountEl.textContent = String(drawableChars.length);
+        completionBarEl.style.width = `${pct}%`;
+
+        const cat = CATEGORIES.find(c => c.id === state.activeCategoryId);
+        if (cat) {
+          const catDrawn = cat.chars.filter(c => state.glyphs[c.code].strokes.length > 0).length;
+          categoryProgressEl.textContent = `${catDrawn} / ${cat.chars.length}`;
+        }
+      }
+
+      function renderCategoryTabs() {
+        categoryTabsEl.innerHTML = '';
+        for (const cat of CATEGORIES) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = cat.label;
+          const isActive = cat.id === state.activeCategoryId;
+          btn.className = isActive
+            ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-aegean text-white border border-aegean shadow-sm transition'
+            : 'px-2 py-1 rounded-lg text-[11px] font-semibold bg-linen-paper text-linen-muted hover:text-ink border border-linen-border transition';
+          btn.addEventListener('click', () => {
+            state.activeCategoryId = cat.id;
+            renderCategoryTabs();
+            renderCharGrid(true);
+            updateProgressUI();
+          });
+          categoryTabsEl.appendChild(btn);
+        }
+      }
+
+      function renderCharGrid(scrollToActive = false) {
+        const cat = CATEGORIES.find(c => c.id === state.activeCategoryId) || CATEGORIES[0];
+        activeCategoryTitleEl.textContent = cat.fullTitle;
+        charGridEl.innerHTML = '';
+
+        let activeBtn = null;
+        for (const item of cat.chars) {
+          const isActive = item.code === state.activeCode;
+          const isDrawn = state.glyphs[item.code] && state.glyphs[item.code].strokes.length > 0;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.title = `${item.display || item.char} (${formatUnicode(item.code)})`;
+          btn.className = isActive
+            ? 'relative h-12 rounded-xl bg-aegean text-white border border-aegean shadow-md ring-2 ring-aegean/25 flex items-center justify-center font-tamil text-xl font-semibold transition'
+            : 'relative h-12 rounded-xl bg-linen-paper hover:bg-white text-ink border border-linen-border flex items-center justify-center font-tamil text-xl font-medium transition';
+          btn.textContent = item.display || item.char;
+
+          if (isDrawn) {
+            const dot = document.createElement('span');
+            dot.className = `absolute top-1 right-1 w-2 h-2 rounded-full ${isActive ? 'bg-linen-paper' : 'bg-scarlet'}`;
+            btn.appendChild(dot);
+          }
+
+          btn.addEventListener('click', () => {
+            selectGlyph(item.code);
+            if (window.innerWidth < 1024) closeSidebar();
+          });
+
+          charGridEl.appendChild(btn);
+          if (isActive) activeBtn = btn;
+        }
+
+        // Scroll only inside the sidebar container so the main page never jumps
+        if (scrollToActive && activeBtn) {
+          const cRect = charGridScrollContainer.getBoundingClientRect();
+          const bRect = activeBtn.getBoundingClientRect();
+          if (bRect.top < cRect.top || bRect.bottom > cRect.bottom) {
+            const offsetInside = bRect.top - cRect.top + charGridScrollContainer.scrollTop;
+            const targetTop = offsetInside - charGridScrollContainer.clientHeight / 2 + bRect.height / 2;
+            charGridScrollContainer.scrollTop = Math.max(0, targetTop);
+          }
+        }
+      }
+
+      function syncWaterfallText() {
+        const text = state.previewWord || 'அம்மா';
+        waterfall18.textContent = text;
+        waterfall36.textContent = text;
+        waterfall72.textContent = text;
+      }
+
+      function renderTierTabs() {
+        tierTabsEl.innerHTML = '';
+        for (const tier of WORD_TIERS) {
+          const isActive = tier.id === state.activeTierId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = tier.label;
+          btn.className = isActive
+            ? 'flex-1 px-2 py-1 rounded-lg bg-aegean text-white text-[10px] font-bold whitespace-nowrap transition'
+            : 'flex-1 px-2 py-1 rounded-lg text-linen-muted hover:text-ink text-[10px] font-semibold whitespace-nowrap transition';
+          btn.addEventListener('click', () => {
+            state.activeTierId = tier.id;
+            renderTierTabs();
+            renderPresetWords();
+          });
+          tierTabsEl.appendChild(btn);
+        }
+      }
+
+      function renderPresetWords() {
+        const tier = WORD_TIERS.find(t => t.id === state.activeTierId) || WORD_TIERS[0];
+        presetWordsRowEl.innerHTML = '';
+        for (const word of tier.words) {
+          const isActive = word === state.previewWord;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = word;
+          btn.className = isActive
+            ? 'px-2.5 py-1 rounded-lg bg-scarlet text-white border border-scarlet font-tamil text-xs font-semibold shadow-sm transition'
+            : 'px-2.5 py-1 rounded-lg bg-linen-paper hover:bg-white text-ink border border-linen-border font-tamil text-xs font-medium transition';
+          btn.addEventListener('click', () => {
+            state.previewWord = word;
+            wordPreviewInput.value = word;
+            syncWaterfallText();
+            renderPresetWords();
+            renderWordPreviewCanvas();
+          });
+          presetWordsRowEl.appendChild(btn);
+        }
+      }
+
+      function syncTogglePill(btn, active) {
+        btn.className = active
+          ? 'px-2.5 py-1 rounded-lg font-semibold border transition bg-aegean text-white border-aegean'
+          : 'px-2.5 py-1 rounded-lg font-semibold border transition bg-linen text-linen-muted border-linen-border hover:text-ink';
+      }
+
+      function syncToolAndNibUI() {
+        const toolDrawBtn = document.getElementById('toolDraw');
+        const toolEraseBtn = document.getElementById('toolErase');
+        const nibRoundBtn = document.getElementById('nibRound');
+        const nibCalligraphyBtn = document.getElementById('nibCalligraphy');
+
+        const activeCls = 'px-3 py-1 rounded-lg font-semibold transition bg-aegean text-white';
+        const idleCls = 'px-3 py-1 rounded-lg font-semibold transition text-linen-muted hover:text-ink';
+
+        toolDrawBtn.className = state.tool === 'draw' ? activeCls : idleCls;
+        toolEraseBtn.className = state.tool === 'erase' ? activeCls : idleCls;
+        nibRoundBtn.className = state.nibMode === 'round' ? activeCls : idleCls;
+        nibCalligraphyBtn.className = state.nibMode === 'calligraphy' ? activeCls : idleCls;
+
+        if (state.nibMode === 'calligraphy') {
+          nibAngleGroup.classList.remove('hidden');
+          nibAngleGroup.classList.add('flex');
+        } else {
+          nibAngleGroup.classList.add('hidden');
+          nibAngleGroup.classList.remove('flex');
+        }
+
+        nibAngleVal.textContent = `${state.nibAngle}°`;
+        drawCanvas.style.cursor = state.tool === 'erase' ? 'cell' : 'crosshair';
+        updateNibPreviewDot();
+      }
+
+      function updateActiveGlyphUI() {
+        const idx = ALL_CHARS.findIndex(c => c.code === state.activeCode);
+        if (idx === -1) return;
+        const meta = ALL_CHARS[idx];
+        const glyph = state.glyphs[meta.code];
+        const prevMeta = ALL_CHARS[(idx - 1 + ALL_CHARS.length) % ALL_CHARS.length];
+        const nextMeta = ALL_CHARS[(idx + 1) % ALL_CHARS.length];
+
+        currentGlyphBadgeEl.textContent = meta.display || meta.char;
+        currentGlyphUnicodeEl.textContent = formatUnicode(meta.code);
+
+        canvasProgressBadgeEl.innerHTML = '';
+        const chSpan = document.createElement('span');
+        chSpan.className = 'font-tamil text-aegean font-bold text-sm';
+        chSpan.textContent = meta.display || meta.char;
+        const countSpan = document.createElement('span');
+        countSpan.className = 'font-mono text-linen-muted';
+        countSpan.textContent = `(${idx + 1} / ${ALL_CHARS.length})`;
+        canvasProgressBadgeEl.appendChild(chSpan);
+        canvasProgressBadgeEl.appendChild(countSpan);
+
+        canvasPrevCharEl.textContent = prevMeta.display || prevMeta.char;
+        canvasNextCharEl.textContent = nextMeta.display || nextMeta.char;
+        mobilePrevCharEl.textContent = prevMeta.display || prevMeta.char;
+        mobileNextCharEl.textContent = nextMeta.display || nextMeta.char;
+
+        advanceWidthInput.value = String(glyph.advanceWidth);
+        advanceWidthSlider.value = String(glyph.advanceWidth);
+
+        updateAdvHandlePosition();
+        updateUndoRedoUI();
+        updateProgressUI();
+      }
+
+      function selectGlyph(code) {
+        const meta = ALL_CHARS.find(c => c.code === code);
+        if (!meta) return;
+
+        state.activeCode = code;
+        state.currentStroke = null;
+        state.isDrawing = false;
+
+        if (state.activeCategoryId !== meta.categoryId) {
+          state.activeCategoryId = meta.categoryId;
+          renderCategoryTabs();
+        }
+
+        if (state.autoContext) {
+          const alone = 'ுூ'.includes(meta.char) ? 'ஜ' + meta.char : meta.isMark ? 'க' + meta.char : meta.char;
+          const word = meta.char === 'ஶ' ? '' : AUTO_CONTEXT_WORDS[meta.char];
+          state.previewWord = word ? `${alone}  ${word}` : alone;
+          wordPreviewInput.value = state.previewWord;
+          syncWaterfallText();
+          renderPresetWords();
+        }
+
+        state.autoFitCanvas = true;
+        applyAutoFitZoom();
+        renderCharGrid(true);
+        updateActiveGlyphUI();
+        renderDrawCanvas();
+        renderWordPreviewCanvas();
+      }
+
+      function stepGlyph(delta) {
+        const idx = ALL_CHARS.findIndex(c => c.code === state.activeCode);
+        if (idx === -1) return;
+        const nextIdx = (idx + delta + ALL_CHARS.length) % ALL_CHARS.length;
+        selectGlyph(ALL_CHARS[nextIdx].code);
+      }
+
+      let sizePreviewTimer = null;
+      function setBrushSize(val) {
+        const clamped = Math.max(6, Math.min(65, Math.round(val)));
+        state.strokeWidth = clamped;
+        strokeWidthSlider.value = String(clamped);
+        updateNibPreviewDot();
+        state.showSizePreview = true;
+        renderDrawCanvas();
+        clearTimeout(sizePreviewTimer);
+        sizePreviewTimer = setTimeout(() => {
+          state.showSizePreview = false;
+          renderDrawCanvas();
+        }, 850);
+      }
+
+      function setAdvanceWidth(val, persist = true) {
+        const clamped = Math.max(0, Math.min(2200, Math.round(val)));
+        getActiveGlyph().advanceWidth = clamped;
+        advanceWidthInput.value = String(clamped);
+        advanceWidthSlider.value = String(clamped);
+        if (state.autoFitCanvas) applyAutoFitZoom();
+        updateAdvHandlePosition();
+        renderDrawCanvas();
+        renderWordPreviewCanvas();
+        if (persist) {
+          scheduleLiveFontLoad();
+          saveToLocalStorage();
+        }
+      }
+
+      function undoAction() {
+        const g = getActiveGlyph();
+        if (!g || g.undoStack.length === 0) return;
+        g.redoStack.push(JSON.stringify(g.strokes));
+        g.strokes = JSON.parse(g.undoStack.pop());
+        onGlyphMutated();
+      }
+
+      function redoAction() {
+        const g = getActiveGlyph();
+        if (!g || g.redoStack.length === 0) return;
+        g.undoStack.push(JSON.stringify(g.strokes));
+        g.strokes = JSON.parse(g.redoStack.pop());
+        onGlyphMutated();
+      }
+
+      function scaleActiveGlyph(factor) {
+        const g = getActiveGlyph();
+        if (!g || g.strokes.length === 0) {
+          showToast('Draw something first to resize.', 'info');
+          return;
+        }
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const s of g.strokes) {
+          for (const p of s.points) {
+            if (p.x < minX) minX = p.x;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.y > maxY) maxY = p.y;
+          }
+        }
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        pushUndoSnapshot();
+        for (const s of g.strokes) {
+          s.width = Math.max(4, Math.min(90, s.width * factor));
+          for (const p of s.points) {
+            p.x = cx + (p.x - cx) * factor;
+            p.y = cy + (p.y - cy) * factor;
+          }
+        }
+        if (state.autoFitCanvas) applyAutoFitZoom();
+        onGlyphMutated();
+      }
+
+      function nudgeActiveGlyph(dx, dy) {
+        const g = getActiveGlyph();
+        if (!g || g.strokes.length === 0) {
+          showToast('Draw something first to move.', 'info');
+          return;
+        }
+        pushUndoSnapshot();
+        for (const s of g.strokes) {
+          for (const p of s.points) {
+            p.x += dx;
+            p.y += dy;
+          }
+        }
+        if (state.autoFitCanvas) applyAutoFitZoom();
+        onGlyphMutated();
+      }
+
+      /* =====================================================================
+         12. DRAWER CONTROLS & EVENT LISTENERS
+         ===================================================================== */
+      function openSidebar() {
+        glyphSidebar.classList.remove('-translate-x-full');
+        sidebarBackdrop.classList.remove('hidden');
+      }
+
+      function closeSidebar() {
+        glyphSidebar.classList.add('-translate-x-full');
+        sidebarBackdrop.classList.add('hidden');
+      }
+
+      function openOptions() {
+        optionsDrawer.classList.remove('translate-x-full');
+        optionsBackdrop.classList.remove('hidden');
+      }
+
+      function closeOptions() {
+        optionsDrawer.classList.add('translate-x-full');
+        optionsBackdrop.classList.add('hidden');
+      }
+
+      btnToggleSidebar.addEventListener('click', openSidebar);
+      btnCloseSidebar.addEventListener('click', closeSidebar);
+      sidebarBackdrop.addEventListener('click', closeSidebar);
+
+      btnOpenOptions.addEventListener('click', openOptions);
+      btnCloseOptions.addEventListener('click', closeOptions);
+      optionsBackdrop.addEventListener('click', closeOptions);
+
+      fontFamilyInput.addEventListener('input', () => {
+        state.fontFamily = fontFamilyInput.value.trim() || 'MyTamilFont';
+        scheduleLiveFontLoad();
+        saveToLocalStorage();
+      });
+
+      document.getElementById('btnDownloadTTF').addEventListener('click', downloadTTF);
+
+      ['btnPrevGlyph', 'canvasBtnPrev', 'mobileBtnPrev'].forEach(id => {
+        document.getElementById(id).addEventListener('click', () => stepGlyph(-1));
+      });
+      ['btnNextGlyph', 'canvasBtnNext', 'mobileBtnNext'].forEach(id => {
+        document.getElementById(id).addEventListener('click', () => stepGlyph(1));
+      });
+
+      wordPreviewInput.addEventListener('input', () => {
+        state.previewWord = wordPreviewInput.value;
+        syncWaterfallText();
+        renderPresetWords();
+        renderWordPreviewCanvas();
+      });
+
+      btnSizeDec.addEventListener('click', () => setBrushSize(state.strokeWidth - 2));
+      btnSizeInc.addEventListener('click', () => setBrushSize(state.strokeWidth + 2));
+      strokeWidthSlider.addEventListener('input', () => setBrushSize(Number(strokeWidthSlider.value)));
+
+      btnUndo.addEventListener('click', undoAction);
+      btnRedo.addEventListener('click', redoAction);
+
+      document.getElementById('btnClearGlyph').addEventListener('click', () => {
+        const g = getActiveGlyph();
+        if (!g || g.strokes.length === 0) return;
+        pushUndoSnapshot();
+        g.strokes = [];
+        onGlyphMutated();
+        showToast('Cleared current letter (Undo available).', 'info');
+      });
+
+      document.getElementById('btnCopyGlyph').addEventListener('click', () => {
+        const g = getActiveGlyph();
+        state.clipboard = {
+          strokes: JSON.parse(JSON.stringify(g.strokes)),
+          advanceWidth: g.advanceWidth
+        };
+        showToast('Letter copied!', 'success');
+      });
+
+      document.getElementById('btnPasteGlyph').addEventListener('click', () => {
+        if (!state.clipboard) {
+          showToast('Copy a letter first.', 'info');
+          return;
+        }
+        pushUndoSnapshot();
+        const g = getActiveGlyph();
+        g.strokes = JSON.parse(JSON.stringify(state.clipboard.strokes));
+        g.advanceWidth = state.clipboard.advanceWidth;
+        advanceWidthInput.value = String(g.advanceWidth);
+        advanceWidthSlider.value = String(g.advanceWidth);
+        if (state.autoFitCanvas) applyAutoFitZoom();
+        onGlyphMutated();
+        showToast('Pasted letter!', 'success');
+      });
+
+      document.getElementById('toolDraw').addEventListener('click', () => {
+        state.tool = 'draw';
+        syncToolAndNibUI();
+        renderDrawCanvas();
+      });
+
+      document.getElementById('toolErase').addEventListener('click', () => {
+        state.tool = 'erase';
+        syncToolAndNibUI();
+        renderDrawCanvas();
+      });
+
+      document.getElementById('nibRound').addEventListener('click', () => {
+        state.nibMode = 'round';
+        syncToolAndNibUI();
+        renderDrawCanvas();
+      });
+
+      document.getElementById('nibCalligraphy').addEventListener('click', () => {
+        state.nibMode = 'calligraphy';
+        syncToolAndNibUI();
+        renderDrawCanvas();
+      });
+
+      nibAngleSlider.addEventListener('input', () => {
+        state.nibAngle = Number(nibAngleSlider.value);
+        syncToolAndNibUI();
+        renderDrawCanvas();
+      });
+
+      ghostToggle.addEventListener('change', () => {
+        state.showGhost = ghostToggle.checked;
+        renderDrawCanvas();
+      });
+
+      ghostScaleSlider.addEventListener('input', () => {
+        const pct = Number(ghostScaleSlider.value);
+        state.ghostScale = pct / 100;
+        ghostScaleVal.textContent = `${pct}%`;
+        if (state.autoFitCanvas) applyAutoFitZoom();
+        updateAdvHandlePosition();
+        renderDrawCanvas();
+      });
+
+      ghostOpacitySlider.addEventListener('input', () => {
+        state.ghostOpacity = Number(ghostOpacitySlider.value) / 100;
+        renderDrawCanvas();
+      });
+
+      document.getElementById('btnScaleDown').addEventListener('click', () => scaleActiveGlyph(0.9));
+      document.getElementById('btnScaleUp').addEventListener('click', () => scaleActiveGlyph(1.1));
+      document.getElementById('btnNudgeLeft').addEventListener('click', () => nudgeActiveGlyph(-25, 0));
+      document.getElementById('btnNudgeUp').addEventListener('click', () => nudgeActiveGlyph(0, 25));
+      document.getElementById('btnNudgeDown').addEventListener('click', () => nudgeActiveGlyph(0, -25));
+      document.getElementById('btnNudgeRight').addEventListener('click', () => nudgeActiveGlyph(25, 0));
+
+      btnZoomOut.addEventListener('click', () => {
+        state.autoFitCanvas = false;
+        state.canvasZoom = Math.max(0.4, Math.round((state.canvasZoom - 0.1) * 100) / 100);
+        updateZoomUI();
+        updateAdvHandlePosition();
+        renderDrawCanvas();
+      });
+
+      btnZoomIn.addEventListener('click', () => {
+        state.autoFitCanvas = false;
+        state.canvasZoom = Math.min(1.5, Math.round((state.canvasZoom + 0.1) * 100) / 100);
+        updateZoomUI();
+        updateAdvHandlePosition();
+        renderDrawCanvas();
+      });
+
+      btnZoomFit.addEventListener('click', () => {
+        state.autoFitCanvas = true;
+        applyAutoFitZoom();
+        updateAdvHandlePosition();
+        renderDrawCanvas();
+      });
+
+      advanceWidthInput.addEventListener('input', () => {
+        const val = Number(advanceWidthInput.value);
+        if (Number.isFinite(val)) setAdvanceWidth(val, false);
+      });
+      advanceWidthInput.addEventListener('change', () => {
+        const val = Number(advanceWidthInput.value);
+        setAdvanceWidth(Number.isFinite(val) ? val : 680, true);
+      });
+
+      advanceWidthSlider.addEventListener('input', () => {
+        setAdvanceWidth(Number(advanceWidthSlider.value), false);
+      });
+      advanceWidthSlider.addEventListener('change', () => {
+        setAdvanceWidth(Number(advanceWidthSlider.value), true);
+      });
+
+      document.getElementById('btnMatchGhostWidth').addEventListener('click', () => {
+        const meta = getActiveCharMeta();
+        if (!meta) return;
+        const w = meta.isMark ? 0 : Math.round((measureGhostWidthFontUnits(meta) + 80) / 10) * 10;
+        setAdvanceWidth(w, true);
+        showToast(`Spacing set to ${w}`, 'info');
+      });
+
+      document.getElementById('btnZeroWidth').addEventListener('click', () => {
+        setAdvanceWidth(0, true);
+        showToast('Spacing set to 0 (combining mark)', 'info');
+      });
+
+      autoContextToggle.addEventListener('change', () => {
+        state.autoContext = autoContextToggle.checked;
+      });
+
+      toggleWordGuidesBtn.addEventListener('click', () => {
+        state.showWordGuides = !state.showWordGuides;
+        syncTogglePill(toggleWordGuidesBtn, state.showWordGuides);
+        renderWordPreviewCanvas();
+      });
+
+      toggleWordGhostBtn.addEventListener('click', () => {
+        state.showWordGhost = !state.showWordGhost;
+        syncTogglePill(toggleWordGhostBtn, state.showWordGhost);
+        renderWordPreviewCanvas();
+      });
+
+      toggleGlyphBoxesBtn.addEventListener('click', () => {
+        state.showGlyphBoxes = !state.showGlyphBoxes;
+        syncTogglePill(toggleGlyphBoxesBtn, state.showGlyphBoxes);
+        renderWordPreviewCanvas();
+      });
+
+      document.getElementById('btnSaveProject').addEventListener('click', saveProjectJSON);
+      document.getElementById('btnLoadProject').addEventListener('click', () => projectFileInput.click());
+      projectFileInput.addEventListener('change', () => {
+        const file = projectFileInput.files && projectFileInput.files[0];
+        if (file) loadProjectJSON(file);
+        projectFileInput.value = '';
+      });
+
+      // Keyboard shortcuts (ignored while typing inside text/number inputs)
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeOptions();
+          closeSidebar();
+          return;
+        }
+        const tag = (document.activeElement && document.activeElement.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redoAction();
+          else undoAction();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          redoAction();
+          return;
+        }
+        if (e.key === '[' || (e.altKey && e.key === 'ArrowLeft')) {
+          e.preventDefault();
+          stepGlyph(-1);
+        } else if (e.key === ']' || (e.altKey && e.key === 'ArrowRight')) {
+          e.preventDefault();
+          stepGlyph(1);
+        }
+      });
+
+      /* =====================================================================
+         13. INITIALIZATION & RESPONSIVE RESIZING
+         ===================================================================== */
+      loadFromLocalStorage();
+      fontFamilyInput.value = state.fontFamily;
+      wordPreviewInput.value = state.previewWord;
+      syncWaterfallText();
+      renderCategoryTabs();
+      renderCharGrid(false);
+      renderTierTabs();
+      renderPresetWords();
+      syncTogglePill(toggleWordGuidesBtn, state.showWordGuides);
+      syncTogglePill(toggleWordGhostBtn, state.showWordGhost);
+      syncTogglePill(toggleGlyphBoxesBtn, state.showGlyphBoxes);
+      syncToolAndNibUI();
+      updateActiveGlyphUI();
+      syncDrawCanvasSize();
+      resizeWordPreviewCanvas();
+      scheduleLiveFontLoad();
+
+      // Re-sync canvases on container resize and font load
+      window.addEventListener('resize', () => {
+        syncDrawCanvasSize();
+        resizeWordPreviewCanvas();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        try {
+          const ro = new ResizeObserver(() => {
+            syncDrawCanvasSize();
+            resizeWordPreviewCanvas();
+          });
+          ro.observe(drawCanvasContainer);
+          ro.observe(wordPreviewWrap);
+        } catch (_) {}
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => {
+          if (state.autoFitCanvas) applyAutoFitZoom();
+          updateAdvHandlePosition();
+          renderDrawCanvas();
+          renderWordPreviewCanvas();
+        });
+      }
+
+      window.addEventListener('load', () => {
+        syncDrawCanvasSize();
+        resizeWordPreviewCanvas();
+      });
+    });
+  </script>
+</body>
+</html>
